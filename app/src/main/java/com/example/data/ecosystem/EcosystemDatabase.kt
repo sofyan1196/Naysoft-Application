@@ -36,9 +36,11 @@ import androidx.room.RoomDatabase
         EcoEmployeeEntity::class,
         EcoTransactionEntity::class,
         EcoModuleSettingsEntity::class,
-        EcoOnsiteSessionEntity::class
+        EcoOnsiteSessionEntity::class,
+        EcoRawMaterialEntity::class,
+        CellRepairEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class EcosystemDatabase : RoomDatabase() {

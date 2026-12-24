@@ -212,3 +212,66 @@ data class EcoOnsiteSessionEntity(
     val startedAt: Long? = null,
     val active: Boolean = false
 )
+
+// ==================== STANDALONE RAW MATERIALS (FnB / Modules) ====================
+@Entity(
+    tableName = "eco_mod_raw_materials",
+    indices = [Index("moduleCode")]
+)
+data class EcoRawMaterialEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val moduleCode: String = "FNB",
+    val name: String,
+    val unit: String = "kg",
+    val stockQty: Double = 0.0,
+    val minStock: Double = 5.0,
+    val costPerUnit: Long = 0L,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val isLow: Boolean get() = stockQty <= minStock
+}
+
+// ==================== STANDALONE CELL PHONE REPAIRS ====================
+enum class CellRepairStatus(val label: String) {
+    WAITING("Antre"),
+    CHECKING("Dicek"),
+    PROGRESS("Dikerjakan"),
+    READY("Siap Ambil"),
+    PAID("Selesai / Lunas");
+
+    fun next(): CellRepairStatus = when (this) {
+        WAITING -> CHECKING
+        CHECKING -> PROGRESS
+        PROGRESS -> READY
+        READY -> PAID
+        PAID -> PAID
+    }
+
+    companion object {
+        fun safe(v: String) = entries.firstOrNull { it.name == v } ?: WAITING
+    }
+}
+
+@Entity(
+    tableName = "eco_cell_repairs",
+    indices = [Index("moduleCode")]
+)
+data class CellRepairEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val moduleCode: String = "CELL",
+    val ticketNo: String,
+    val deviceBrand: String,
+    val deviceModel: String,
+    val imei: String = "",
+    val customerName: String,
+    val customerPhone: String = "",
+    val issue: String,
+    val partsUsed: String = "",
+    val technician: String = "Teknisi",
+    val laborCost: Long = 0L,
+    val partsCost: Long = 0L,
+    val status: String = CellRepairStatus.WAITING.name,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val totalCost: Long get() = laborCost + partsCost
+}

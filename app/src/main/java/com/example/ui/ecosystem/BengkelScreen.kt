@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,15 +63,22 @@ import com.example.util.formatRupiah
 @Composable
 fun BengkelScreen(
     orders: List<WorkshopOrderEntity>,
+    initialTab: Int = 0,
     onAddOrder: (String, String, String, String, String, String, String, Long, Long) -> Unit,
+    onUpdateOrder: (WorkshopOrderEntity) -> Unit = {},
     onAdvanceStatus: (WorkshopOrderEntity) -> Unit,
     onDeleteOrder: (WorkshopOrderEntity) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var tab by remember { mutableIntStateOf(0) } // 0 = WO Aktif, 1 = Riwayat per Plat
+    var tab by remember { mutableIntStateOf(initialTab) } // 0 = WO Aktif, 1 = Riwayat per Plat
     var plateQuery by remember { mutableStateOf("") }
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<WorkshopOrderEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialTab) {
+        tab = initialTab
+    }
 
     val activeWo = orders.filter { it.status != WoStatus.PAID.name }
     val paidTotal = orders.filter { it.status == WoStatus.PAID.name }.sumOf { it.totalCost }
@@ -85,7 +94,7 @@ fun BengkelScreen(
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -95,9 +104,9 @@ fun BengkelScreen(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing
+        contentWindowInsets = WindowInsets.navigationBars
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             EcosystemModuleHeader(
                 title = "Naysoft Bengkel",
                 subtitle = "Work Order digital & riwayat servis per plat",
@@ -195,6 +204,9 @@ fun BengkelScreen(
                                         Text(formatRupiah(wo.totalCost), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { editing = wo; showForm = true }) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "Edit WO", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        }
                                         IconButton(onClick = { onDeleteOrder(wo) }) {
                                             Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus WO", tint = MaterialTheme.colorScheme.error)
                                         }
@@ -220,25 +232,26 @@ fun BengkelScreen(
         }
     }
 
-    if (showAdd) {
-        var plate by remember { mutableStateOf("") }
-        var vehicle by remember { mutableStateOf("") }
-        var cust by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var complaint by remember { mutableStateOf("") }
-        var parts by remember { mutableStateOf("") }
-        var mech by remember { mutableStateOf("Asep") }
-        var labor by remember { mutableStateOf("45000") }
-        var partsCost by remember { mutableStateOf("0") }
+    if (showForm) {
+        val init = editing
+        var plate by remember(init) { mutableStateOf(init?.plateNumber ?: "") }
+        var vehicle by remember(init) { mutableStateOf(init?.vehicleName ?: "") }
+        var cust by remember(init) { mutableStateOf(init?.customerName ?: "") }
+        var phone by remember(init) { mutableStateOf(init?.customerPhone ?: "") }
+        var complaint by remember(init) { mutableStateOf(init?.complaint ?: "") }
+        var parts by remember(init) { mutableStateOf(init?.spareparts ?: "") }
+        var mech by remember(init) { mutableStateOf(init?.mechanicName ?: "Asep") }
+        var labor by remember(init) { mutableStateOf((init?.laborCost ?: 45000L).toString()) }
+        var partsCost by remember(init) { mutableStateOf((init?.partsCost ?: 0L).toString()) }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Work Order Baru") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Work Order Baru" else "Edit ${init.woNumber}") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = plate, onValueChange = { plate = it }, label = { Text("Plat Nomor *") }, placeholder = { Text("D 1234 AB") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = vehicle, onValueChange = { vehicle = it }, label = { Text("Merk / Tipe Kendaraan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = cust, onValueChange = { cust = it }, label = { Text("Nama Pemilik") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA Pemilik") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA Pemilik") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = complaint, onValueChange = { complaint = it }, label = { Text("Keluhan / Servis *") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = parts, onValueChange = { parts = it }, label = { Text("Sparepart Dipakai") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = mech, onValueChange = { mech = it }, label = { Text("Nama Mekanik") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -252,14 +265,30 @@ fun BengkelScreen(
                 Button(
                     onClick = {
                         if (plate.isNotBlank() && complaint.isNotBlank()) {
-                            onAddOrder(plate, vehicle.ifBlank { "Kendaraan" }, cust.ifBlank { "Pelanggan" }, phone, complaint, parts, mech, labor.toLongOrNull() ?: 0L, partsCost.toLongOrNull() ?: 0L)
-                            showAdd = false
+                            if (init == null) {
+                                onAddOrder(plate, vehicle.ifBlank { "Kendaraan" }, cust.ifBlank { "Pelanggan" }, phone, complaint, parts, mech, labor.toLongOrNull() ?: 0L, partsCost.toLongOrNull() ?: 0L)
+                            } else {
+                                onUpdateOrder(
+                                    init.copy(
+                                        plateNumber = plate.trim(),
+                                        vehicleName = vehicle.ifBlank { "Kendaraan" }.trim(),
+                                        customerName = cust.ifBlank { "Pelanggan" }.trim(),
+                                        customerPhone = phone.trim(),
+                                        complaint = complaint.trim(),
+                                        spareparts = parts.trim(),
+                                        mechanicName = mech.ifBlank { "Mekanik Umum" }.trim(),
+                                        laborCost = labor.toLongOrNull() ?: 0L,
+                                        partsCost = partsCost.toLongOrNull() ?: 0L
+                                    )
+                                )
+                            }
+                            showForm = false
                         }
                     },
                     shape = CircleShape
                 ) { Text("Simpan WO") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }

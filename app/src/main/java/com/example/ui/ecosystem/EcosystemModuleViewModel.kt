@@ -2,6 +2,8 @@ package com.example.ui.ecosystem
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ecosystem.CellRepairEntity
+import com.example.data.ecosystem.CellRepairStatus
 import com.example.data.ecosystem.EcoCategoryEntity
 import com.example.data.ecosystem.EcoConsignmentEntity
 import com.example.data.ecosystem.EcoCustomerEntity
@@ -13,6 +15,7 @@ import com.example.data.ecosystem.EcoOrderEntity
 import com.example.data.ecosystem.EcoPriceNoteEntity
 import com.example.data.ecosystem.EcoProductEntity
 import com.example.data.ecosystem.EcoPurchaseEntity
+import com.example.data.ecosystem.EcoRawMaterialEntity
 import com.example.data.ecosystem.EcoSaleLine
 import com.example.data.ecosystem.EcoSupplierEntity
 import com.example.data.ecosystem.EcoTransactionEntity
@@ -89,6 +92,13 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val onsiteSessions: StateFlow<List<EcoOnsiteSessionEntity>> = dao.observeOnsiteSessions("RENT")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val rawMaterials: StateFlow<List<EcoRawMaterialEntity>> = _activeModule
+        .flatMapLatest { dao.observeRawMaterials(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cellRepairs: StateFlow<List<CellRepairEntity>> = dao.observeCellRepairs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -280,6 +290,13 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
         }
     }
 
+    fun deletePriceNote(id: Long) {
+        viewModelScope.launch {
+            dao.deletePriceNote(id)
+            post("Catatan harga dihapus")
+        }
+    }
+
     // ===== Expenses =====
     fun addExpense(category: String, description: String, amount: Long) {
         if (description.isBlank() || amount <= 0L) return
@@ -293,6 +310,20 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
                 )
             )
             post("Pengeluaran dicatat")
+        }
+    }
+
+    fun saveExpense(item: EcoExpenseEntity) {
+        if (item.description.isBlank() || item.amount <= 0L) return
+        viewModelScope.launch {
+            dao.insertExpense(
+                item.copy(
+                    moduleCode = _activeModule.value,
+                    category = item.category.ifBlank { "Operasional" },
+                    description = item.description.trim()
+                )
+            )
+            post("Pengeluaran tersimpan")
         }
     }
 
@@ -365,14 +396,24 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
         paymentMethod: String,
         paidAmount: Long,
         note: String,
+        discountAmount: Long = 0L,
+        taxPercent: Double = 0.0,
         onDone: (EcoTransactionEntity) -> Unit
     ) {
         if (lines.isEmpty()) return
         val code = _activeModule.value
-        val total = lines.sumOf { it.product.sellPrice * it.qty }
+        val subtotal = lines.sumOf { it.product.sellPrice * it.qty }
+        val cleanDiscount = discountAmount.coerceIn(0L, subtotal)
+        val afterDiscount = (subtotal - cleanDiscount).coerceAtLeast(0L)
+        val taxAmount = if (taxPercent > 0.0) kotlin.math.round(afterDiscount * (taxPercent / 100.0)).toLong() else 0L
+        val total = afterDiscount + taxAmount
         val totalCost = lines.sumOf { it.product.costPrice * it.qty }
         val itemCount = lines.sumOf { it.qty }
-        val summary = lines.joinToString(", ") { "${it.qty}x ${it.product.name}" }
+        val summary = buildString {
+            append(lines.joinToString(", ") { "${it.qty}x ${it.product.name}" })
+            if (cleanDiscount > 0L) append(", Diskon (-Rp $cleanDiscount)")
+            if (taxAmount > 0L) append(", Pajak (${taxPercent.toInt()}% +Rp $taxAmount)")
+        }
         val tx = EcoTransactionEntity(
             moduleCode = code,
             receiptNo = "${code.take(3)}-${receiptSuffix()}",
@@ -382,12 +423,12 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
             paymentMethod = paymentMethod,
             totalAmount = total,
             totalCost = totalCost,
-            paidAmount = if (paidAmount < total) total else paidAmount,
-            note = note
+            paidAmount = if (paymentMethod != "Tunai" || paidAmount < total) total else paidAmount,
+            note = note.trim()
         )
         viewModelScope.launch {
             dao.commitSaleAtomic(tx, lines)
-            post("Transaksi ${tx.receiptNo} berhasil disimpan")
+            post("Nota ${tx.receiptNo} berhasil dibuat")
             onDone(tx)
         }
     }
@@ -463,6 +504,60 @@ class EcosystemModuleViewModel(private val dao: EcosystemModuleDao) : ViewModel(
                 )
             )
             post("${session.stationName} selesai • Tagihan ${hoursBilled} jam dicatat")
+        }
+    }
+
+    fun deleteOnsiteStation(id: Long) {
+        viewModelScope.launch {
+            dao.deleteOnsiteSession(id)
+            post("Room dihapus")
+        }
+    }
+
+    // ===== Standalone Raw Materials (FnB, etc.) =====
+    fun saveRawMaterial(item: EcoRawMaterialEntity) {
+        viewModelScope.launch {
+            dao.upsertRawMaterial(item.copy(moduleCode = _activeModule.value, updatedAt = System.currentTimeMillis()))
+            post("Bahan \"${item.name}\" tersimpan")
+        }
+    }
+
+    fun adjustRawMaterial(item: EcoRawMaterialEntity, delta: Double) {
+        val next = (item.stockQty + delta).coerceAtLeast(0.0)
+        viewModelScope.launch {
+            dao.upsertRawMaterial(item.copy(stockQty = next, updatedAt = System.currentTimeMillis()))
+            post("Stok ${item.name}: ${formatStockNumber(next)} ${item.unit}")
+        }
+    }
+
+    fun deleteRawMaterial(id: Long) {
+        viewModelScope.launch {
+            dao.deleteRawMaterial(id)
+            post("Bahan baku dihapus")
+        }
+    }
+
+    // ===== Standalone Cell Phone Repairs =====
+    fun saveCellRepair(item: CellRepairEntity) {
+        val ticket = if (item.ticketNo.isBlank()) "SRV-${receiptSuffix().takeLast(4)}" else item.ticketNo
+        viewModelScope.launch {
+            dao.upsertCellRepair(item.copy(ticketNo = ticket, moduleCode = "CELL"))
+            post("Servis HP $ticket tersimpan")
+        }
+    }
+
+    fun advanceCellRepair(item: CellRepairEntity) {
+        val next = CellRepairStatus.safe(item.status).next()
+        viewModelScope.launch {
+            dao.upsertCellRepair(item.copy(status = next.name))
+            post("${item.ticketNo}: ${next.label}")
+        }
+    }
+
+    fun deleteCellRepair(id: Long) {
+        viewModelScope.launch {
+            dao.deleteCellRepair(id)
+            post("Tiket servis HP dihapus")
         }
     }
 }

@@ -277,6 +277,73 @@ object EcosystemModuleSeeder {
                 )
             )
         }
+
+        // Standalone FnB Kitchen Raw Materials (strictly separate from Craft!)
+        if (dao.countRawMaterials("FNB") == 0) {
+            dao.insertRawMaterials(
+                listOf(
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Beras Pulen", unit = "kg", stockQty = 18.0, minStock = 5.0, costPerUnit = 14500),
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Daging Ayam Fillet", unit = "kg", stockQty = 3.0, minStock = 5.0, costPerUnit = 38000),
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Minyak Goreng", unit = "liter", stockQty = 8.0, minStock = 4.0, costPerUnit = 17000),
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Biji Kopi Espresso", unit = "gram", stockQty = 450.0, minStock = 500.0, costPerUnit = 260),
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Gula Aren Cair", unit = "liter", stockQty = 2.5, minStock = 2.0, costPerUnit = 32000),
+                    EcoRawMaterialEntity(moduleCode = "FNB", name = "Susu UHT Barista", unit = "liter", stockQty = 6.0, minStock = 4.0, costPerUnit = 19500)
+                )
+            )
+        }
+
+        // Standalone Cell Phone Repair Tickets (strictly separate from Bengkel!)
+        if (dao.countCellRepairs() == 0) {
+            dao.insertCellRepairs(
+                listOf(
+                    CellRepairEntity(
+                        ticketNo = "SRV-101",
+                        deviceBrand = "Samsung",
+                        deviceModel = "Galaxy A54 5G",
+                        imei = "356938035643809",
+                        customerName = "Rendra Putra",
+                        customerPhone = "081234561010",
+                        issue = "Layar retak & touchscreen error",
+                        partsUsed = "LCD OLED Ori + Lem B7000",
+                        technician = "Andi",
+                        laborCost = 100000,
+                        partsCost = 480000,
+                        status = CellRepairStatus.PROGRESS.name,
+                        createdAt = now - 3 * hour
+                    ),
+                    CellRepairEntity(
+                        ticketNo = "SRV-102",
+                        deviceBrand = "iPhone",
+                        deviceModel = "iPhone 11",
+                        imei = "353912104857321",
+                        customerName = "Sinta Bella",
+                        customerPhone = "081398762020",
+                        issue = "Baterai cepat habis (BH 68%)",
+                        partsUsed = "Baterai High Capacity",
+                        technician = "Deni",
+                        laborCost = 75000,
+                        partsCost = 225000,
+                        status = CellRepairStatus.READY.name,
+                        createdAt = now - day
+                    ),
+                    CellRepairEntity(
+                        ticketNo = "SRV-103",
+                        deviceBrand = "Xiaomi",
+                        deviceModel = "Redmi Note 12",
+                        imei = "864201053987112",
+                        customerName = "Bapak Joko",
+                        customerPhone = "085712343030",
+                        issue = "Tidak bisa dicas (konektor longgar)",
+                        partsUsed = "",
+                        technician = "Andi",
+                        laborCost = 60000,
+                        partsCost = 45000,
+                        status = CellRepairStatus.WAITING.name,
+                        createdAt = now - 45 * 60_000L
+                    )
+                )
+            )
+        }
     }
 
     private suspend fun seedModuleIfEmpty(

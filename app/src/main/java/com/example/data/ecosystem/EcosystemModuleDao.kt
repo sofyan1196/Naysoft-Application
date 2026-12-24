@@ -278,4 +278,36 @@ interface EcosystemModuleDao {
 
     @Query("DELETE FROM eco_rent_onsite_sessions WHERE id = :id")
     suspend fun deleteOnsiteSession(id: Long)
+
+    // ===== Standalone Module Raw Materials (FnB, etc.) =====
+    @Query("SELECT * FROM eco_mod_raw_materials WHERE moduleCode = :module ORDER BY name ASC")
+    fun observeRawMaterials(module: String): Flow<List<EcoRawMaterialEntity>>
+
+    @Query("SELECT COUNT(*) FROM eco_mod_raw_materials WHERE moduleCode = :module")
+    suspend fun countRawMaterials(module: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRawMaterial(item: EcoRawMaterialEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRawMaterials(items: List<EcoRawMaterialEntity>)
+
+    @Query("DELETE FROM eco_mod_raw_materials WHERE id = :id")
+    suspend fun deleteRawMaterial(id: Long)
+
+    // ===== Standalone Cell Phone Repairs =====
+    @Query("SELECT * FROM eco_cell_repairs ORDER BY createdAt DESC")
+    fun observeCellRepairs(): Flow<List<CellRepairEntity>>
+
+    @Query("SELECT COUNT(*) FROM eco_cell_repairs")
+    suspend fun countCellRepairs(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCellRepair(item: CellRepairEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCellRepairs(items: List<CellRepairEntity>)
+
+    @Query("DELETE FROM eco_cell_repairs WHERE id = :id")
+    suspend fun deleteCellRepair(id: Long)
 }

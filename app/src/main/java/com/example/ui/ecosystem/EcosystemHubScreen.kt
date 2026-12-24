@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -203,7 +205,8 @@ fun EcosystemHubScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
         // Curved Bright Emerald Ecosystem Hero Header
@@ -215,7 +218,8 @@ fun EcosystemHubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 12.dp, top = 18.dp, bottom = 46.dp)
+                        .statusBarsPadding()
+                        .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 46.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

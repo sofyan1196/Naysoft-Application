@@ -12,34 +12,47 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalLaundryService
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,11 +73,17 @@ import com.example.ui.pos.ModernEmptyState
 import com.example.ui.pos.SlidingSegmentedControl
 import com.example.util.formatRupiah
 import com.example.util.sendWhatsAppMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LaundryScreen(
     orders: List<LaundryOrderEntity>,
-    onAddOrder: (String, String, String, String, Double, Long, Boolean) -> Unit,
+    onAddOrder: (String, String, String, String, Double, Long, Boolean, Long) -> Unit,
+    onUpdateOrder: (LaundryOrderEntity) -> Unit = {},
+    onDeleteOrder: (LaundryOrderEntity) -> Unit = {},
     onAdvanceStatus: (LaundryOrderEntity) -> Unit,
     onTogglePaid: (LaundryOrderEntity) -> Unit,
     onBack: () -> Unit
@@ -72,7 +91,9 @@ fun LaundryScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     var filterStatus by remember { mutableStateOf<LaundryStatus?>(null) }
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LaundryOrderEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+    val dateFmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID")) }
 
     val activeCount = orders.count { it.status != LaundryStatus.DONE.name }
     val readyCount = orders.count { it.status == LaundryStatus.READY.name }
@@ -85,7 +106,7 @@ fun LaundryScreen(
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -95,9 +116,9 @@ fun LaundryScreen(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing
+        contentWindowInsets = WindowInsets.navigationBars
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             EcosystemModuleHeader(
                 title = "Naysoft Laundry",
                 subtitle = "Cucian kiloan, satuan & tracking status",
@@ -153,16 +174,15 @@ fun LaundryScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text("${order.customerName} • ${order.ticketNo}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Text("${order.serviceMode} • ${order.quantity} ${if (order.serviceMode == "KILOAN") "kg" else "pcs"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${order.serviceMode} • ${formatStockNumber(order.quantity)} ${if (order.serviceMode == "KILOAN") "kg" else "pcs"} • Ambil ${dateFmt.format(Date(order.dueAt))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     EcoStatusChip(st.label, tint)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(order.itemDescription, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(10.dp))
-                                // Visual 5-step progress bar
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     LaundryStatus.entries.forEach { step ->
                                         Box(
@@ -204,7 +224,13 @@ fun LaundryScreen(
                                             )
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { editing = order; showForm = true }) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "Edit nota", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        }
+                                        IconButton(onClick = { onDeleteOrder(order) }) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Hapus nota", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                        }
                                         if (st == LaundryStatus.READY && order.customerPhone.isNotBlank()) {
                                             Button(
                                                 onClick = {
@@ -227,7 +253,7 @@ fun LaundryScreen(
                                                 shape = CircleShape,
                                                 modifier = Modifier.height(48.dp)
                                             ) {
-                                                Text("→ ${st.next().label}", fontSize = 12.sp)
+                                                Text("→ ${st.next().label}", fontSize = 11.sp)
                                             }
                                         }
                                     }
@@ -240,40 +266,70 @@ fun LaundryScreen(
         }
     }
 
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var modeIdx by remember { mutableStateOf(0) }
-        var desc by remember { mutableStateOf("") }
-        var qty by remember { mutableStateOf("3") }
-        var price by remember { mutableStateOf("7000") }
-        var isPaid by remember { mutableStateOf(false) }
+    if (showForm) {
+        val init = editing
+        var name by remember(init) { mutableStateOf(init?.customerName ?: "") }
+        var phone by remember(init) { mutableStateOf(init?.customerPhone ?: "") }
+        var modeIdx by remember(init) { mutableIntStateOf(if (init?.serviceMode == "SATUAN") 1 else 0) }
+        var desc by remember(init) { mutableStateOf(init?.itemDescription ?: "") }
+        var qty by remember(init) { mutableStateOf(init?.let { formatStockNumber(it.quantity) } ?: "3") }
+        var price by remember(init) { mutableStateOf((init?.pricePerUnit ?: 7000L).toString()) }
+        var isPaid by remember(init) { mutableStateOf(init?.isPaid ?: false) }
+        var dueAtMs by remember(init) { mutableLongStateOf(init?.dueAt ?: (System.currentTimeMillis() + 86_400_000L)) }
+        var showDatePicker by remember { mutableStateOf(false) }
+
         val mode = if (modeIdx == 0) "KILOAN" else "SATUAN"
-        val estTotal = ((qty.toDoubleOrNull() ?: 0.0) * (price.toLongOrNull() ?: 0L)).toLong()
+        val estTotal = ((qty.replace(',', '.').toDoubleOrNull() ?: 0.0) * (price.toLongOrNull() ?: 0L)).toLong()
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Order Laundry Baru") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Order Laundry Baru" else "Edit ${init.ticketNo}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     SlidingSegmentedControl(
                         options = listOf("Kiloan", "Satuan"),
                         selectedIndex = modeIdx,
                         onSelect = {
                             modeIdx = it
-                            price = if (it == 0) "7000" else "25000"
+                            if (init == null) price = if (it == 0) "7000" else "25000"
                         },
                         height = 42.dp
                     )
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Pelanggan *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Deskripsi Cucian *") }, placeholder = { Text("Cuci setrika wangi / Jas formal") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text(if (modeIdx == 0) "Berat (kg)" else "Jumlah (pcs)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = price, onValueChange = { price = it.filter(Char::isDigit) }, label = { Text("Tarif") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
+                    Text("Estimasi Ambil", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { dueAtMs = System.currentTimeMillis() + 6 * 3_600_000L },
+                            label = { Text("+6 Jam") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { dueAtMs = System.currentTimeMillis() + 86_400_000L },
+                            label = { Text("+1 Hari") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { dueAtMs = System.currentTimeMillis() + 2 * 86_400_000L },
+                            label = { Text("+2 Hari") }
+                        )
+                    }
+                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.CalendarToday, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Ambil: ${dateFmt.format(Date(dueAtMs))}")
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isPaid, onCheckedChange = { isPaid = it })
-                        Text("Sudah dibayar di muka • Total ${formatRupiah(estTotal)}", style = MaterialTheme.typography.labelMedium)
+                        Text("Sudah dibayar • Total ${formatRupiah(estTotal)}", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             },
@@ -281,14 +337,47 @@ fun LaundryScreen(
                 Button(
                     onClick = {
                         if (name.isNotBlank() && desc.isNotBlank()) {
-                            onAddOrder(name, phone, mode, desc, qty.toDoubleOrNull() ?: 1.0, price.toLongOrNull() ?: 0L, isPaid)
-                            showAdd = false
+                            val q = qty.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0
+                            val p = price.toLongOrNull() ?: 0L
+                            if (init == null) {
+                                onAddOrder(name, phone, mode, desc, q, p, isPaid, dueAtMs)
+                            } else {
+                                onUpdateOrder(
+                                    init.copy(
+                                        customerName = name.trim(),
+                                        customerPhone = phone.trim(),
+                                        serviceMode = mode,
+                                        itemDescription = desc.trim(),
+                                        quantity = q,
+                                        pricePerUnit = p,
+                                        isPaid = isPaid,
+                                        dueAt = dueAtMs
+                                    )
+                                )
+                            }
+                            showForm = false
                         }
                     },
                     shape = CircleShape
                 ) { Text("Simpan Order") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
+
+        if (showDatePicker) {
+            val pickerState = rememberDatePickerState(initialSelectedDateMillis = dueAtMs)
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pickerState.selectedDateMillis?.let { dueAtMs = it }
+                        showDatePicker = false
+                    }) { Text("Pilih") }
+                },
+                dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Batal") } }
+            ) {
+                DatePicker(state = pickerState)
+            }
+        }
     }
 }

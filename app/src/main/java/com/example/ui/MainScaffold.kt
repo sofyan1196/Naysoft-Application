@@ -352,10 +352,11 @@ private fun NaysoftMainContent(
     var activeApp by remember { mutableStateOf(EcosystemApp.HUB) }
     var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
     var subRoute by remember { mutableStateOf(SubRoute.NONE) }
-    var returnToHubAfterProfile by remember { mutableStateOf(false) }
+    var profileReturnApp by remember { mutableStateOf<EcosystemApp?>(null) }
     var receiptIsJustPaid by remember { mutableStateOf(false) }
     var showOpenBillsSheet by remember { mutableStateOf(false) }
     var prefillSkuForInventory by remember { mutableStateOf<String?>(null) }
+    var inventoryInitialFilter by remember { mutableStateOf<String?>(null) }
 
     val ecoViewModel: EcosystemViewModel = viewModel(
         key = "ecosystem_${if (isLocalDemo) "demo" else license.userId}",
@@ -487,7 +488,7 @@ private fun NaysoftMainContent(
                 }
             },
             onOpenProfile = {
-                returnToHubAfterProfile = true
+                profileReturnApp = EcosystemApp.HUB
                 activeApp = EcosystemApp.KASIR
                 subRoute = SubRoute.PROFILE
             }
@@ -502,8 +503,10 @@ private fun NaysoftMainContent(
             moduleCode = currentApp.name,
             ecoViewModel = ecoViewModel,
             moduleViewModel = ecoModuleViewModel,
+            printerMacAddress = settings.printerMacAddress,
+            paperWidthMm = settings.paperWidthMm,
             onOpenAccountProfile = {
-                returnToHubAfterProfile = true
+                profileReturnApp = currentApp
                 activeApp = EcosystemApp.KASIR
                 subRoute = SubRoute.PROFILE
             },
@@ -734,9 +737,10 @@ private fun NaysoftMainContent(
                     isLocalDemo = isLocalDemo,
                     onBack = {
                         subRoute = SubRoute.NONE
-                        if (returnToHubAfterProfile) {
-                            returnToHubAfterProfile = false
-                            activeApp = EcosystemApp.HUB
+                        val backTarget = profileReturnApp
+                        if (backTarget != null) {
+                            profileReturnApp = null
+                            activeApp = backTarget
                         }
                     }
                 )
@@ -864,6 +868,10 @@ private fun NaysoftMainContent(
                                     onOpenStockMovements = { subRoute = SubRoute.STOCK_MOVEMENTS },
                                     onOpenProfile = { subRoute = SubRoute.PROFILE },
                                     onOpenEcosystemHub = { activeApp = EcosystemApp.HUB },
+                                    onOpenInventoryFiltered = { filterName ->
+                                        inventoryInitialFilter = filterName
+                                        currentTab = MainTab.INVENTORY
+                                    },
                                     lossProductCount = products.count { it.costPrice > 0L && it.sellPrice < it.costPrice }
                                 )
                                 MainTab.CASHIER -> HomeKasirScreen(
@@ -900,6 +908,8 @@ private fun NaysoftMainContent(
                                     priceHistory = priceHistory,
                                     prefillSkuForCreate = prefillSkuForInventory,
                                     onConsumePrefillSku = { prefillSkuForInventory = null },
+                                    initialFilterName = inventoryInitialFilter,
+                                    onConsumeInitialFilter = { inventoryInitialFilter = null },
                                     onSaveProductFull = posViewModel::saveProductFull,
                                     onDeleteProduct = posViewModel::deleteProduct,
                                     onAdjustStock = posViewModel::adjustStock,

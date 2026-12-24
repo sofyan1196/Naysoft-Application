@@ -7,25 +7,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ecosystem.EcoOnsiteSessionEntity
 import com.example.ui.pos.ModernElevatedCard
@@ -57,11 +66,14 @@ fun EcoOnsiteRentScreen(
     onAddStation: (name: String, type: String, rate: Long) -> Unit,
     onStartSession: (EcoOnsiteSessionEntity, String) -> Unit,
     onStopAndBill: (EcoOnsiteSessionEntity, String) -> Unit,
+    onDeleteStation: (Long) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var startTarget by remember { mutableStateOf<EcoOnsiteSessionEntity?>(null) }
+    var stopTarget by remember { mutableStateOf<EcoOnsiteSessionEntity?>(null) }
+    var stopPaymentMethod by remember { mutableStateOf("Tunai") }
     var guestName by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
@@ -78,6 +90,7 @@ fun EcoOnsiteRentScreen(
     val activeCount = sessions.count { it.active }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAdd = true },
@@ -127,10 +140,17 @@ fun EcoOnsiteRentScreen(
                                     Text(s.stationName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("${s.stationType} • ${formatRupiah(s.hourlyRate)}/jam", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                EcoStatusChip(
-                                    text = if (s.active) "AKTIF" else "KOSONG",
-                                    tint = if (s.active) Color(0xFF059669) else Color(0xFF64748B)
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    EcoStatusChip(
+                                        text = if (s.active) "AKTIF" else "KOSONG",
+                                        tint = if (s.active) Color(0xFF059669) else Color(0xFF64748B)
+                                    )
+                                    if (!s.active) {
+                                        IconButton(onClick = { onDeleteStation(s.id) }) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Hapus Room", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
                             }
                             if (s.active) {
                                 Spacer(Modifier.height(10.dp))
@@ -158,7 +178,10 @@ fun EcoOnsiteRentScreen(
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Button(
-                                    onClick = { onStopAndBill(s, "Tunai") },
+                                    onClick = {
+                                        stopPaymentMethod = "Tunai"
+                                        stopTarget = s
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -207,15 +230,65 @@ fun EcoOnsiteRentScreen(
         )
     }
 
+    stopTarget?.let { target ->
+        val elapsedMin = if (target.startedAt != null) ((nowMs - target.startedAt) / 60_000L).coerceAtLeast(1L) else 1L
+        val estHours = ceil(elapsedMin / 60.0).toInt().coerceAtLeast(1)
+        val estTotal = estHours * target.hourlyRate
+
+        AlertDialog(
+            onDismissRequest = { stopTarget = null },
+            title = { Text("Tagih ${target.stationName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${target.guestName} • $elapsedMin menit ($estHours jam)")
+                    Text(
+                        text = "Total: ${formatRupiah(estTotal)}",
+                        fontFamily = JetBrainsMono,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Metode Pembayaran", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Tunai", "QRIS", "Transfer").forEach { m ->
+                            FilterChip(
+                                selected = stopPaymentMethod == m,
+                                onClick = { stopPaymentMethod = m },
+                                label = { Text(m) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onStopAndBill(target, stopPaymentMethod)
+                    stopTarget = null
+                }) { Text("Konfirmasi Bayar") }
+            },
+            dismissButton = { TextButton(onClick = { stopTarget = null }) { Text("Batal") } }
+        )
+    }
+
     if (showAdd) {
         AlertDialog(
             onDismissRequest = { showAdd = false },
             title = { Text("Tambah Room / Meja") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Nama Room") }, singleLine = true)
-                    OutlinedTextField(value = newType, onValueChange = { newType = it }, label = { Text("Jenis (PS / Karaoke / Billiard)") }, singleLine = true)
-                    OutlinedTextField(value = newRate, onValueChange = { newRate = it.filter(Char::isDigit) }, label = { Text("Tarif per Jam (Rp)") }, singleLine = true)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Nama Room") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newType, onValueChange = { newType = it }, label = { Text("Jenis (PS / Karaoke / Billiard)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = newRate,
+                        onValueChange = { newRate = it.filter(Char::isDigit) },
+                        label = { Text("Tarif per Jam (Rp)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {

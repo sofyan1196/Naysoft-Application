@@ -7,22 +7,30 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.History
@@ -33,6 +41,9 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,8 +55,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ecosystem.EcoConsignmentEntity
@@ -81,13 +95,15 @@ fun EcoCustomersScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoCustomerEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
     val totalDebt = customers.sumOf { it.debtAmount }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -120,7 +136,10 @@ fun EcoCustomersScreen(
                                     EcoStatusChip("Piutang ${formatRupiah(c.debtAmount)}", Color(0xFFDC2626))
                                 }
                             }
-                            IconButton(onClick = { onDelete(c.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            Row {
+                                IconButton(onClick = { editing = c; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
+                                IconButton(onClick = { onDelete(c.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            }
                         }
                     }
                 }
@@ -128,31 +147,42 @@ fun EcoCustomersScreen(
         }
     }
 
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var note by remember { mutableStateOf("") }
-        var debt by remember { mutableStateOf("0") }
+    if (showForm) {
+        val init = editing
+        var name by remember(init) { mutableStateOf(init?.name ?: "") }
+        var phone by remember(init) { mutableStateOf(init?.phone ?: "") }
+        var note by remember(init) { mutableStateOf(init?.note ?: "") }
+        var debt by remember(init) { mutableStateOf((init?.debtAmount ?: 0L).toString()) }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Tambah Pelanggan") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Pelanggan" else "Edit Pelanggan") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama") }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WhatsApp") }, singleLine = true)
-                    OutlinedTextField(value = debt, onValueChange = { debt = it.filter(Char::isDigit) }, label = { Text("Piutang Awal (Rp)") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Catatan") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WhatsApp") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = debt, onValueChange = { debt = it.filter(Char::isDigit) }, label = { Text("Piutang (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Catatan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (name.isNotBlank()) {
-                        onSave(EcoCustomerEntity(moduleCode = moduleCode, name = name.trim(), phone = phone.trim(), note = note.trim(), debtAmount = debt.toLongOrNull() ?: 0L))
-                        showAdd = false
+                        onSave(
+                            EcoCustomerEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                name = name.trim(),
+                                phone = phone.trim(),
+                                note = note.trim(),
+                                debtAmount = debt.toLongOrNull() ?: 0L,
+                                createdAt = init?.createdAt ?: System.currentTimeMillis()
+                            )
+                        )
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }
@@ -166,12 +196,14 @@ fun EcoSuppliersScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoSupplierEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -199,8 +231,12 @@ fun EcoSuppliersScreen(
                                 Text(s.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                                 if (s.phone.isNotBlank()) Text(s.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (s.address.isNotBlank()) Text(s.address, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (s.note.isNotBlank()) Text(s.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { onDelete(s.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            Row {
+                                IconButton(onClick = { editing = s; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
+                                IconButton(onClick = { onDelete(s.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            }
                         }
                     }
                 }
@@ -208,29 +244,41 @@ fun EcoSuppliersScreen(
         }
     }
 
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        var addr by remember { mutableStateOf("") }
+    if (showForm) {
+        val init = editing
+        var name by remember(init) { mutableStateOf(init?.name ?: "") }
+        var phone by remember(init) { mutableStateOf(init?.phone ?: "") }
+        var addr by remember(init) { mutableStateOf(init?.address ?: "") }
+        var note by remember(init) { mutableStateOf(init?.note ?: "") }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Tambah Supplier") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Supplier" else "Edit Supplier") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Supplier") }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telepon / WA") }, singleLine = true)
-                    OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text("Alamat") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Supplier") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Telepon / WA") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text("Alamat") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Catatan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (name.isNotBlank()) {
-                        onSave(EcoSupplierEntity(moduleCode = moduleCode, name = name.trim(), phone = phone.trim(), address = addr.trim()))
-                        showAdd = false
+                        onSave(
+                            EcoSupplierEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                name = name.trim(),
+                                phone = phone.trim(),
+                                address = addr.trim(),
+                                note = note.trim()
+                            )
+                        )
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }
@@ -250,6 +298,7 @@ fun EcoPurchasesScreen(
     val totalSpent = purchases.sumOf { it.totalCost }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAdd = true },
@@ -295,17 +344,30 @@ fun EcoPurchasesScreen(
         var customName by remember { mutableStateOf(selectedProduct?.name ?: "") }
         var qty by remember { mutableStateOf("10") }
         var unitCost by remember { mutableStateOf((selectedProduct?.costPrice ?: 10000L).toString()) }
+        var note by remember { mutableStateOf("") }
         var asExpense by remember { mutableStateOf(true) }
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
             title = { Text("Catat Pembelian Stok") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = sup, onValueChange = { sup = it }, label = { Text("Supplier") }, singleLine = true)
-                    if (products.isNotEmpty()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = sup, onValueChange = { sup = it }, label = { Text("Supplier") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (suppliers.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(products.filter { it.trackStock }.take(5)) { prod ->
+                            items(suppliers, key = { it.id }) { s ->
+                                FilterChip(
+                                    selected = sup == s.name,
+                                    onClick = { sup = s.name },
+                                    label = { Text(s.name.take(16)) }
+                                )
+                            }
+                        }
+                    }
+                    if (products.any { it.trackStock }) {
+                        Text("Pilih produk untuk tambah stok otomatis:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(products.filter { it.trackStock }, key = { it.id }) { prod ->
                                 FilterChip(
                                     selected = selectedProduct?.id == prod.id,
                                     onClick = {
@@ -313,16 +375,17 @@ fun EcoPurchasesScreen(
                                         customName = prod.name
                                         unitCost = prod.costPrice.toString()
                                     },
-                                    label = { Text(prod.name.take(14)) }
+                                    label = { Text(prod.name.take(16)) }
                                 )
                             }
                         }
                     }
-                    OutlinedTextField(value = customName, onValueChange = { customName = it }, label = { Text("Nama Barang") }, singleLine = true)
+                    OutlinedTextField(value = customName, onValueChange = { customName = it }, label = { Text("Nama Barang") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = unitCost, onValueChange = { unitCost = it.filter(Char::isDigit) }, label = { Text("Harga/unit") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Qty") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = unitCost, onValueChange = { unitCost = it.filter(Char::isDigit) }, label = { Text("Harga/unit") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Catatan (opsional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = asExpense, onCheckedChange = { asExpense = it })
                         Text("Catat otomatis ke Pengeluaran", style = MaterialTheme.typography.bodySmall)
@@ -331,9 +394,9 @@ fun EcoPurchasesScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    val q = qty.toDoubleOrNull() ?: 0.0
+                    val q = qty.replace(',', '.').toDoubleOrNull() ?: 0.0
                     if (q > 0.0 && customName.isNotBlank()) {
-                        onRecord(sup, selectedProduct, customName, q, unitCost.toLongOrNull() ?: 0L, "", asExpense)
+                        onRecord(sup, selectedProduct, customName, q, unitCost.toLongOrNull() ?: 0L, note, asExpense)
                         showAdd = false
                     }
                 }) { Text("Simpan") }
@@ -354,13 +417,15 @@ fun EcoConsignmentsScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoConsignmentEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
     val pendingPay = itemsList.filter { !it.settled }.sumOf { it.payableAmount }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -397,9 +462,10 @@ fun EcoConsignmentsScreen(
                             Spacer(Modifier.height(6.dp))
                             Text("Terjual: ${c.soldQty}/${c.initialQty} • Sisa: ${c.remainingQty} • Setor: ${formatRupiah(c.payableAmount)}", fontSize = 12.sp, fontFamily = JetBrainsMono)
                             Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedButton(onClick = { onAddSold(c, 1) }, modifier = Modifier.weight(1f)) { Text("+1 Terjual") }
-                                Button(onClick = { onToggleSettled(c) }, modifier = Modifier.weight(1f)) { Text(if (c.settled) "Batal Lunas" else "Setor Lunas") }
+                                Button(onClick = { onToggleSettled(c) }, modifier = Modifier.weight(1f)) { Text(if (c.settled) "Batal Lunas" else "Setor") }
+                                IconButton(onClick = { editing = c; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
                                 IconButton(onClick = { onDelete(c.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
                             }
                         }
@@ -409,35 +475,49 @@ fun EcoConsignmentsScreen(
         }
     }
 
-    if (showAdd) {
-        var owner by remember { mutableStateOf("") }
-        var prod by remember { mutableStateOf("") }
-        var qty by remember { mutableStateOf("10") }
-        var cost by remember { mutableStateOf("10000") }
-        var sell by remember { mutableStateOf("15000") }
+    if (showForm) {
+        val init = editing
+        var owner by remember(init) { mutableStateOf(init?.ownerName ?: "") }
+        var prod by remember(init) { mutableStateOf(init?.productName ?: "") }
+        var qty by remember(init) { mutableStateOf((init?.initialQty ?: 10).toString()) }
+        var cost by remember(init) { mutableStateOf((init?.costPrice ?: 10000L).toString()) }
+        var sell by remember(init) { mutableStateOf((init?.sellPrice ?: 15000L).toString()) }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Tambah Konsinyasi") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Konsinyasi" else "Edit Konsinyasi") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text("Nama Penitip") }, singleLine = true)
-                    OutlinedTextField(value = prod, onValueChange = { prod = it }, label = { Text("Nama Produk") }, singleLine = true)
-                    OutlinedTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = { Text("Jumlah Titip") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = owner, onValueChange = { owner = it }, label = { Text("Nama Penitip") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = prod, onValueChange = { prod = it }, label = { Text("Nama Produk") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = { Text("Jumlah Titip") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = cost, onValueChange = { cost = it.filter(Char::isDigit) }, label = { Text("Harga Setor") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = sell, onValueChange = { sell = it.filter(Char::isDigit) }, label = { Text("Harga Jual") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = cost, onValueChange = { cost = it.filter(Char::isDigit) }, label = { Text("Harga Setor") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = sell, onValueChange = { sell = it.filter(Char::isDigit) }, label = { Text("Harga Jual") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (prod.isNotBlank()) {
-                        onSave(EcoConsignmentEntity(moduleCode = moduleCode, ownerName = owner.ifBlank { "Penitip" }, productName = prod.trim(), initialQty = qty.toIntOrNull() ?: 10, costPrice = cost.toLongOrNull() ?: 0L, sellPrice = sell.toLongOrNull() ?: 0L))
-                        showAdd = false
+                        onSave(
+                            EcoConsignmentEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                ownerName = owner.ifBlank { "Penitip" },
+                                productName = prod.trim(),
+                                initialQty = qty.toIntOrNull() ?: 10,
+                                soldQty = init?.soldQty ?: 0,
+                                costPrice = cost.toLongOrNull() ?: 0L,
+                                sellPrice = sell.toLongOrNull() ?: 0L,
+                                settled = init?.settled ?: false,
+                                createdAt = init?.createdAt ?: System.currentTimeMillis()
+                            )
+                        )
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }
@@ -447,18 +527,21 @@ fun EcoExpensesScreen(
     moduleCode: String,
     expenses: List<EcoExpenseEntity>,
     onAdd: (category: String, desc: String, amount: Long) -> Unit,
+    onSave: (EcoExpenseEntity) -> Unit = { onAdd(it.category, it.description, it.amount) },
     onDelete: (Long) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoExpenseEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
     val total = expenses.sumOf { it.amount }
     val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID")) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -487,7 +570,10 @@ fun EcoExpensesScreen(
                                 Text("${e.category} • ${fmt.format(Date(e.createdAt))}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(formatRupiah(e.amount), fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                             }
-                            IconButton(onClick = { onDelete(e.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            Row {
+                                IconButton(onClick = { editing = e; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
+                                IconButton(onClick = { onDelete(e.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
+                            }
                         }
                     }
                 }
@@ -495,34 +581,40 @@ fun EcoExpensesScreen(
         }
     }
 
-    if (showAdd) {
-        var cat by remember { mutableStateOf("Operasional") }
-        var desc by remember { mutableStateOf("") }
-        var amt by remember { mutableStateOf("") }
+    if (showForm) {
+        val init = editing
+        var cat by remember(init) { mutableStateOf(init?.category ?: "Operasional") }
+        var desc by remember(init) { mutableStateOf(init?.description ?: "") }
+        var amt by remember(init) { mutableStateOf(init?.amount?.takeIf { it > 0 }?.toString() ?: "") }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Catat Pengeluaran") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Catat Pengeluaran" else "Edit Pengeluaran") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = cat, onValueChange = { cat = it }, label = { Text("Kategori") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Keterangan") }, singleLine = true)
-                    OutlinedTextField(value = amt, onValueChange = { amt = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = cat, onValueChange = { cat = it }, label = { Text("Kategori") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Keterangan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = amt, onValueChange = { amt = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     val v = amt.toLongOrNull() ?: 0L
                     if (desc.isNotBlank() && v > 0L) {
-                        onAdd(cat, desc, v)
-                        showAdd = false
+                        if (init == null) {
+                            onAdd(cat, desc, v)
+                        } else {
+                            onSave(init.copy(category = cat.ifBlank { "Operasional" }, description = desc.trim(), amount = v))
+                        }
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EcoOrdersScreen(
     moduleCode: String,
@@ -533,13 +625,16 @@ fun EcoOrdersScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoOrderEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
     val pending = orders.count { it.status != "DONE" }
+    val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -566,7 +661,9 @@ fun EcoOrdersScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(Modifier.weight(1f)) {
                                     Text("${o.orderNo} • ${o.customerName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                    if (o.customerPhone.isNotBlank()) Text(o.customerPhone, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(o.itemsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Ambil: ${dateFmt.format(Date(o.pickupDateMillis))}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                                 }
                                 EcoStatusChip(
                                     text = when (o.status) { "READY" -> "Siap Ambil"; "DONE" -> "Selesai"; else -> "Diproses" },
@@ -576,12 +673,15 @@ fun EcoOrdersScreen(
                             Spacer(Modifier.height(6.dp))
                             Text("Total: ${formatRupiah(o.totalAmount)} • DP: ${formatRupiah(o.dpAmount)}", fontFamily = JetBrainsMono, fontSize = 12.sp)
                             Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (o.status != "DONE") {
                                     Button(onClick = { onAdvance(o) }, modifier = Modifier.weight(1f)) {
                                         Text(if (o.status == "PENDING") "Tandai Siap" else "Selesaikan")
                                     }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
                                 }
+                                IconButton(onClick = { editing = o; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
                                 IconButton(onClick = { onDelete(o.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
                             }
                         }
@@ -591,34 +691,75 @@ fun EcoOrdersScreen(
         }
     }
 
-    if (showAdd) {
-        var cust by remember { mutableStateOf("") }
-        var items by remember { mutableStateOf("") }
-        var total by remember { mutableStateOf("") }
-        var dp by remember { mutableStateOf("0") }
+    if (showForm) {
+        val init = editing
+        var cust by remember(init) { mutableStateOf(init?.customerName ?: "") }
+        var phone by remember(init) { mutableStateOf(init?.customerPhone ?: "") }
+        var itemsText by remember(init) { mutableStateOf(init?.itemsSummary ?: "") }
+        var total by remember(init) { mutableStateOf(init?.totalAmount?.takeIf { it > 0 }?.toString() ?: "") }
+        var dp by remember(init) { mutableStateOf((init?.dpAmount ?: 0L).toString()) }
+        var pickupMs by remember(init) { mutableLongStateOf(init?.pickupDateMillis ?: (System.currentTimeMillis() + 86_400_000L)) }
+        var showDatePicker by remember { mutableStateOf(false) }
+
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Tambah Pre-Order") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Pre-Order" else "Edit ${init.orderNo}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = cust, onValueChange = { cust = it }, label = { Text("Nama Pemesan") }, singleLine = true)
-                    OutlinedTextField(value = items, onValueChange = { items = it }, label = { Text("Detail Pesanan") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = cust, onValueChange = { cust = it }, label = { Text("Nama Pemesan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. HP (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = itemsText, onValueChange = { itemsText = it }, label = { Text("Detail Pesanan") }, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = total, onValueChange = { total = it.filter(Char::isDigit) }, label = { Text("Total (Rp)") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = dp, onValueChange = { dp = it.filter(Char::isDigit) }, label = { Text("DP (Rp)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = total, onValueChange = { total = it.filter(Char::isDigit) }, label = { Text("Total (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = dp, onValueChange = { dp = it.filter(Char::isDigit) }, label = { Text("DP (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.CalendarToday, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tanggal Ambil: ${dateFmt.format(Date(pickupMs))}")
                     }
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    if (cust.isNotBlank() && items.isNotBlank()) {
-                        onSave(EcoOrderEntity(moduleCode = moduleCode, orderNo = "", customerName = cust.trim(), itemsSummary = items.trim(), totalAmount = total.toLongOrNull() ?: 0L, dpAmount = dp.toLongOrNull() ?: 0L))
-                        showAdd = false
+                    if (cust.isNotBlank() && itemsText.isNotBlank()) {
+                        onSave(
+                            EcoOrderEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                orderNo = init?.orderNo ?: "",
+                                customerName = cust.trim(),
+                                customerPhone = phone.trim(),
+                                itemsSummary = itemsText.trim(),
+                                totalAmount = total.toLongOrNull() ?: 0L,
+                                dpAmount = dp.toLongOrNull() ?: 0L,
+                                pickupDateMillis = pickupMs,
+                                status = init?.status ?: "PENDING",
+                                createdAt = init?.createdAt ?: System.currentTimeMillis()
+                            )
+                        )
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
+
+        if (showDatePicker) {
+            val pickerState = rememberDatePickerState(initialSelectedDateMillis = pickupMs)
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pickerState.selectedDateMillis?.let { pickupMs = it }
+                        showDatePicker = false
+                    }) { Text("Pilih") }
+                },
+                dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Batal") } }
+            ) {
+                DatePicker(state = pickerState)
+            }
+        }
     }
 }
 
@@ -632,12 +773,14 @@ fun EcoEmployeesScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EcoEmployeeEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { editing = null; showForm = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape
@@ -664,8 +807,10 @@ fun EcoEmployeesScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(e.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                                 Text("${e.role}${if (e.commissionPercent > 0) " • Komisi ${e.commissionPercent}%" else ""}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (e.phone.isNotBlank()) Text(e.phone, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(checked = e.shiftActive, onCheckedChange = { onToggleShift(e) })
+                            IconButton(onClick = { editing = e; showForm = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary) }
                             IconButton(onClick = { onDelete(e.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
                         }
                     }
@@ -674,29 +819,42 @@ fun EcoEmployeesScreen(
         }
     }
 
-    if (showAdd) {
-        var name by remember { mutableStateOf("") }
-        var role by remember { mutableStateOf("Staf") }
-        var comm by remember { mutableStateOf("0") }
+    if (showForm) {
+        val init = editing
+        var name by remember(init) { mutableStateOf(init?.name ?: "") }
+        var role by remember(init) { mutableStateOf(init?.role ?: "Staf") }
+        var phone by remember(init) { mutableStateOf(init?.phone ?: "") }
+        var comm by remember(init) { mutableStateOf((init?.commissionPercent ?: 0).toString()) }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Tambah Karyawan") },
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Karyawan" else "Edit Karyawan") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama") }, singleLine = true)
-                    OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Jabatan / Peran") }, singleLine = true)
-                    OutlinedTextField(value = comm, onValueChange = { comm = it.filter(Char::isDigit) }, label = { Text("Komisi (%)") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Jabatan / Peran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. HP (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = comm, onValueChange = { comm = it.filter(Char::isDigit) }, label = { Text("Komisi (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (name.isNotBlank()) {
-                        onSave(EcoEmployeeEntity(moduleCode = moduleCode, name = name.trim(), role = role.ifBlank { "Staf" }, commissionPercent = comm.toIntOrNull() ?: 0))
-                        showAdd = false
+                        onSave(
+                            EcoEmployeeEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                name = name.trim(),
+                                role = role.ifBlank { "Staf" },
+                                phone = phone.trim(),
+                                commissionPercent = comm.toIntOrNull() ?: 0,
+                                shiftActive = init?.shiftActive ?: true
+                            )
+                        )
+                        showForm = false
                     }
                 }) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
         )
     }
 }
@@ -705,16 +863,20 @@ fun EcoEmployeesScreen(
 fun EcoHistoryScreen(
     moduleCode: String,
     transactions: List<EcoTransactionEntity>,
+    moduleSettings: EcoModuleSettingsEntity? = null,
+    printerMacAddress: String? = null,
+    paperWidthMm: Int = 58,
     onDelete: (Long) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID")) }
     val totalRev = transactions.sumOf { it.totalAmount }
+    var selectedReceipt by remember { mutableStateOf<EcoTransactionEntity?>(null) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         EcosystemModuleHeader(
-            title = "Riwayat Transaksi",
+            title = "Riwayat & Nota",
             subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),
             icon = Icons.Filled.History,
             onBack = onBack,
@@ -726,8 +888,30 @@ fun EcoHistoryScreen(
             stat3Value = moduleCode
         )
         LazyColumn(contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (transactions.isEmpty()) {
+                item {
+                    ModernElevatedCard(shape = RoundedCornerShape(18.dp), elevation = 1.dp) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Belum ada nota transaksi", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Buka menu Kasir untuk membuat transaksi dan mencetak nota.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             items(transactions, key = { it.id }) { tx ->
-                ModernElevatedCard(shape = RoundedCornerShape(16.dp), elevation = 2.dp) {
+                ModernElevatedCard(
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = 2.dp,
+                    modifier = Modifier.pressScaleClickable { selectedReceipt = tx }
+                ) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -738,13 +922,33 @@ fun EcoHistoryScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(tx.itemsSummary, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(6.dp))
-                            Text(formatRupiah(tx.totalAmount), fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(formatRupiah(tx.totalAmount), fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { selectedReceipt = tx }) {
+                                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.width(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Nota", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                         IconButton(onClick = { onDelete(tx.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
         }
+    }
+
+    selectedReceipt?.let { tx ->
+        EcoReceiptDialog(
+            tx = tx,
+            settings = moduleSettings,
+            printerMacAddress = printerMacAddress,
+            paperWidthMm = paperWidthMm,
+            onDismiss = { selectedReceipt = null }
+        )
     }
 }
 
@@ -763,7 +967,7 @@ fun EcoReportsScreen(
     val netProfit = grossProfit - expenseTotal
     val byMethod = remember(transactions) { transactions.groupBy { it.paymentMethod }.mapValues { it.value.sumOf { t -> t.totalAmount } } }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         EcosystemModuleHeader(
             title = "Laporan Keuangan",
             subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),
@@ -829,7 +1033,7 @@ fun EcoModuleSettingsScreen(
     var footer by remember(settings) { mutableStateOf(settings?.receiptFooter ?: "Terima kasih atas kunjungan Anda!") }
     var tax by remember(settings) { mutableStateOf((settings?.taxPercent ?: 0.0).toString()) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         EcosystemModuleHeader(
             title = "Pengaturan Modul",
             subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),

@@ -25,6 +25,9 @@ interface EcosystemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTable(item: DiningTableEntity)
 
+    @Delete
+    suspend fun deleteTable(item: DiningTableEntity)
+
     @Query("SELECT * FROM eco_fnb_kitchen_orders ORDER BY createdAt DESC")
     fun observeKitchenOrders(): Flow<List<KitchenOrderEntity>>
 
@@ -82,6 +85,9 @@ interface EcosystemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCareStaff(item: CareStaffEntity)
 
+    @Delete
+    suspend fun deleteCareStaff(item: CareStaffEntity)
+
     @Query("SELECT * FROM eco_care_bookings ORDER BY createdAt DESC")
     fun observeCareBookings(): Flow<List<CareBookingEntity>>
 
@@ -131,14 +137,46 @@ interface EcosystemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCellTransaction(item: CellTransactionEntity)
 
+    @Delete
+    suspend fun deleteCellTransaction(item: CellTransactionEntity)
+
+    @Delete
+    suspend fun deleteCellMember(item: CellMemberEntity)
+
+    @Transaction
+    suspend fun transferWalletBalance(fromWalletId: Long, toWalletId: Long, amount: Long) {
+        if (amount <= 0L || fromWalletId == toWalletId) return
+        val from = getCellWalletById(fromWalletId) ?: return
+        val to = getCellWalletById(toWalletId) ?: return
+        val actual = amount.coerceAtMost(from.balance)
+        if (actual <= 0L) return
+        upsertCellWallet(from.copy(balance = from.balance - actual))
+        upsertCellWallet(to.copy(balance = to.balance + actual))
+    }
+
+    @Transaction
+    suspend fun settleMemberDebtAtomic(memberId: Long, amount: Long, receiverWalletId: Long?) {
+        val member = getCellMemberById(memberId) ?: return
+        val actual = amount.coerceIn(0L, member.debtBalance)
+        if (actual <= 0L) return
+        upsertCellMember(member.copy(debtBalance = member.debtBalance - actual))
+        if (receiverWalletId != null) {
+            val w = getCellWalletById(receiverWalletId)
+            if (w != null) upsertCellWallet(w.copy(balance = w.balance + actual))
+        }
+    }
+
     @Transaction
     suspend fun recordCellTransactionAtomic(
         tx: CellTransactionEntity,
-        memberId: Long?
+        memberId: Long?,
+        createMemberIfNamed: String? = null
     ) {
         insertCellTransaction(tx)
         val wallet = getCellWalletById(tx.walletId)
         if (wallet != null) {
+            // For BRILINK_TARIK, customer takes cash out while agent's bank/ewallet balance increases;
+            // for all other types (PULSA, PPOB, BRILINK_TRANSFER, AKSESORIS), costAmount is deducted from chosen wallet.
             val newBal = when (tx.txType) {
                 "BRILINK_TARIK" -> wallet.balance + tx.sellAmount + tx.adminFee
                 else -> (wallet.balance - tx.costAmount).coerceAtLeast(0L)
@@ -155,6 +193,14 @@ interface EcosystemDao {
                     )
                 )
             }
+        } else if (tx.isDebt && !createMemberIfNamed.isNullOrBlank()) {
+            upsertCellMember(
+                CellMemberEntity(
+                    name = createMemberIfNamed.trim(),
+                    points = tx.pointsEarned,
+                    debtBalance = tx.sellAmount + tx.adminFee
+                )
+            )
         }
     }
 
@@ -174,11 +220,17 @@ interface EcosystemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCraftMaterial(item: CraftMaterialEntity)
 
+    @Delete
+    suspend fun deleteCraftMaterial(item: CraftMaterialEntity)
+
     @Query("SELECT * FROM eco_craft_recipes ORDER BY id DESC")
     fun observeCraftRecipes(): Flow<List<CraftRecipeEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCraftRecipe(item: CraftRecipeEntity): Long
+
+    @Delete
+    suspend fun deleteCraftRecipe(item: CraftRecipeEntity)
 
     @Query("SELECT * FROM eco_craft_recipe_ingredients")
     fun observeCraftIngredients(): Flow<List<CraftRecipeIngredientEntity>>
@@ -186,8 +238,26 @@ interface EcosystemDao {
     @Query("SELECT * FROM eco_craft_recipe_ingredients WHERE recipeId = :recipeId")
     suspend fun getIngredientsForRecipe(recipeId: Long): List<CraftRecipeIngredientEntity>
 
+    @Query("DELETE FROM eco_craft_recipe_ingredients WHERE recipeId = :recipeId")
+    suspend fun deleteIngredientsForRecipe(recipeId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCraftIngredients(items: List<CraftRecipeIngredientEntity>)
+
+    @Transaction
+    suspend fun saveCraftRecipeWithIngredients(
+        recipe: CraftRecipeEntity,
+        ingredients: List<CraftRecipeIngredientEntity>
+    ) {
+        val matTotal = ingredients.sumOf { (it.qtyNeeded * it.unitCost).toLong() }
+        val finalRecipe = recipe.copy(
+            materialCostTotal = matTotal,
+            hppTotal = matTotal + recipe.packagingCost + recipe.laborCost
+        )
+        val recId = insertCraftRecipe(finalRecipe)
+        deleteIngredientsForRecipe(recId)
+        insertCraftIngredients(ingredients.map { it.copy(id = 0, recipeId = recId) })
+    }
 
     @Query("SELECT * FROM eco_craft_orders ORDER BY createdAt DESC")
     fun observeCraftOrders(): Flow<List<CraftOrderEntity>>
@@ -197,6 +267,9 @@ interface EcosystemDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCraftOrder(item: CraftOrderEntity)
+
+    @Delete
+    suspend fun deleteCraftOrder(item: CraftOrderEntity)
 
     @Transaction
     suspend fun createCraftOrderDeductMaterials(order: CraftOrderEntity) {
@@ -227,6 +300,9 @@ interface EcosystemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRentUnit(item: RentUnitEntity)
 
+    @Delete
+    suspend fun deleteRentUnit(item: RentUnitEntity)
+
     @Query("SELECT * FROM eco_rent_bookings ORDER BY startAt DESC")
     fun observeRentBookings(): Flow<List<RentBookingEntity>>
 
@@ -235,6 +311,9 @@ interface EcosystemDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRentBooking(item: RentBookingEntity)
+
+    @Delete
+    suspend fun deleteRentBooking(item: RentBookingEntity)
 
     @Transaction
     suspend fun startRentalAtomic(booking: RentBookingEntity) {

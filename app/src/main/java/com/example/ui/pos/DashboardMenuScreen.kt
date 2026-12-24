@@ -138,6 +138,7 @@ fun DashboardMenuScreen(
     onOpenStockMovements: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenEcosystemHub: () -> Unit = {},
+    onOpenInventoryFiltered: (String) -> Unit = { onOpenInventory() },
     lossProductCount: Int = 0
 ) {
     var featureQuery by remember { mutableStateOf("") }
@@ -541,7 +542,7 @@ fun DashboardMenuScreen(
                                     label = "$lowStockCount Stok Menipis",
                                     bg = MaterialTheme.colorScheme.secondaryContainer,
                                     fg = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    onClick = onOpenInventory
+                                    onClick = { onOpenInventoryFiltered("LOW_STOCK") }
                                 )
                             }
                             if (nearExpiryCount > 0) {
@@ -549,7 +550,7 @@ fun DashboardMenuScreen(
                                     label = "$nearExpiryCount Expired",
                                     bg = MaterialTheme.colorScheme.errorContainer,
                                     fg = MaterialTheme.colorScheme.onErrorContainer,
-                                    onClick = onOpenInventory
+                                    onClick = { onOpenInventoryFiltered("NEAR_EXPIRY") }
                                 )
                             }
                             if (waitingPreOrdersCount > 0) {
@@ -597,7 +598,7 @@ fun DashboardMenuScreen(
                         count = lossProductCount,
                         unit = "produk",
                         tint = Color(0xFFDC2626),
-                        onClick = onOpenInventory,
+                        onClick = { onOpenInventoryFiltered("LOSS") },
                         modifier = Modifier.weight(1f)
                     )
                     DashboardAttentionCard(
@@ -605,7 +606,7 @@ fun DashboardMenuScreen(
                         count = nearExpiryCount,
                         unit = "batch",
                         tint = Color(0xFFE11D48),
-                        onClick = onOpenInventory,
+                        onClick = { onOpenInventoryFiltered("NEAR_EXPIRY") },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -615,7 +616,7 @@ fun DashboardMenuScreen(
                         count = lowStockCount,
                         unit = "produk",
                         tint = Color(0xFFD97706),
-                        onClick = onOpenInventory,
+                        onClick = { onOpenInventoryFiltered("LOW_STOCK") },
                         modifier = Modifier.weight(1f)
                     )
                     DashboardAttentionCard(

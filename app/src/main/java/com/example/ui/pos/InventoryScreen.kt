@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,7 @@ private enum class InventoryFilter(val label: String) {
     ALL("Semua"),
     LOW_STOCK("Stok Menipis"),
     NEAR_EXPIRY("Expired"),
+    LOSS("Jual Rugi"),
     BUNDLE("Paket"),
     NO_STOCK("Tanpa Stok")
 }
@@ -105,6 +107,8 @@ fun InventoryScreen(
     priceHistory: List<PriceHistoryEntity> = emptyList(),
     prefillSkuForCreate: String? = null,
     onConsumePrefillSku: () -> Unit = {},
+    initialFilterName: String? = null,
+    onConsumeInitialFilter: () -> Unit = {},
     onSaveProductFull: (ProductEntity, List<ProductVariantEntity>, List<BundleComponentEntity>, List<PriceTierEntity>, String) -> Unit,
     onDeleteProduct: (ProductEntity) -> Unit,
     onAdjustStock: (ProductEntity, Int, StockMovementType, String) -> Unit,
@@ -115,6 +119,15 @@ fun InventoryScreen(
     var selectedCategory by remember { mutableStateOf<Long?>(null) }
     var activeFilter by remember { mutableStateOf(InventoryFilter.ALL) }
 
+    LaunchedEffect(initialFilterName) {
+        if (!initialFilterName.isNullOrBlank()) {
+            InventoryFilter.entries.firstOrNull { it.name == initialFilterName }?.let {
+                activeFilter = it
+            }
+            onConsumeInitialFilter()
+        }
+    }
+
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var showCreateForm by remember(prefillSkuForCreate) { mutableStateOf(!prefillSkuForCreate.isNullOrBlank()) }
     var stockAdjustProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -123,6 +136,7 @@ fun InventoryScreen(
 
     val lowStockCount = remember(products) { products.count { it.isLowStock } }
     val nearExpiryCount = remember(products) { products.count { it.isNearExpiry } }
+    val lossCount = remember(products) { products.count { it.costPrice > 0L && it.sellPrice < it.costPrice } }
     val assetValue = remember(products) {
         products.filter { it.trackStock && !it.isBundle }.sumOf { it.costPrice * it.stock.coerceAtLeast(0) }
     }
@@ -137,6 +151,7 @@ fun InventoryScreen(
                 InventoryFilter.ALL -> true
                 InventoryFilter.LOW_STOCK -> p.isLowStock
                 InventoryFilter.NEAR_EXPIRY -> p.isNearExpiry
+                InventoryFilter.LOSS -> p.costPrice > 0L && p.sellPrice < p.costPrice
                 InventoryFilter.BUNDLE -> p.isBundle
                 InventoryFilter.NO_STOCK -> !p.trackStock
             }
@@ -260,13 +275,14 @@ fun InventoryScreen(
                         val suffix = when (f) {
                             InventoryFilter.LOW_STOCK -> " ($lowStockCount)"
                             InventoryFilter.NEAR_EXPIRY -> " ($nearExpiryCount)"
+                            InventoryFilter.LOSS -> " ($lossCount)"
                             else -> ""
                         }
                         FilterChip(
                             selected = activeFilter == f,
                             onClick = { activeFilter = f },
                             label = { Text("${f.label}$suffix") },
-                            leadingIcon = if (f == InventoryFilter.LOW_STOCK || f == InventoryFilter.NEAR_EXPIRY) {
+                            leadingIcon = if (f == InventoryFilter.LOW_STOCK || f == InventoryFilter.NEAR_EXPIRY || f == InventoryFilter.LOSS) {
                                 { Icon(Icons.Filled.WarningAmber, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             } else null
                         )

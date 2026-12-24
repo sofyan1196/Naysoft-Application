@@ -119,6 +119,20 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         }
     }
 
+    fun addTable(name: String, capacity: Int, area: String) {
+        viewModelScope.launch {
+            dao.upsertTable(DiningTableEntity(name = name.trim(), capacity = capacity.coerceAtLeast(1), area = area.ifBlank { "Indoor" }))
+            post("Meja \"$name\" ditambahkan")
+        }
+    }
+
+    fun deleteTable(table: DiningTableEntity) {
+        viewModelScope.launch {
+            dao.deleteTable(table)
+            post("${table.name} dihapus")
+        }
+    }
+
     fun addKitchenOrder(tableName: String, itemsSummary: String, note: String, totalAmount: Long) {
         viewModelScope.launch {
             val orderNo = "KDS-${codeSuffix()}"
@@ -219,6 +233,13 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         }
     }
 
+    fun updateWorkshopOrder(order: WorkshopOrderEntity) {
+        viewModelScope.launch {
+            dao.upsertWorkshopOrder(order.copy(plateNumber = order.plateNumber.trim().uppercase(Locale.US)))
+            post("${order.woNumber} diperbarui")
+        }
+    }
+
     // ===== LAUNDRY ACTIONS =====
     fun addLaundryOrder(
         customerName: String,
@@ -227,7 +248,8 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         itemDesc: String,
         quantity: Double,
         pricePerUnit: Long,
-        isPaid: Boolean
+        isPaid: Boolean,
+        dueAtMillis: Long = System.currentTimeMillis() + 86_400_000L
     ) {
         viewModelScope.launch {
             val total = (quantity * pricePerUnit).toLong().coerceAtLeast(0L)
@@ -244,10 +266,25 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
                     totalAmount = total,
                     isPaid = isPaid,
                     status = LaundryStatus.QUEUE.name,
-                    dueAt = System.currentTimeMillis() + 86_400_000L
+                    dueAt = dueAtMillis
                 )
             )
             post("Tiket laundry $ticket tersimpan!")
+        }
+    }
+
+    fun updateLaundryOrder(order: LaundryOrderEntity) {
+        val total = (order.quantity * order.pricePerUnit).toLong().coerceAtLeast(0L)
+        viewModelScope.launch {
+            dao.upsertLaundryOrder(order.copy(totalAmount = total))
+            post("${order.ticketNo} diperbarui")
+        }
+    }
+
+    fun deleteLaundryOrder(order: LaundryOrderEntity) {
+        viewModelScope.launch {
+            dao.deleteLaundryOrder(order)
+            post("${order.ticketNo} dihapus")
         }
     }
 
@@ -293,6 +330,20 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         }
     }
 
+    fun updateCareStaff(staff: CareStaffEntity) {
+        viewModelScope.launch {
+            dao.upsertCareStaff(staff)
+            post("Data capster ${staff.name} diperbarui")
+        }
+    }
+
+    fun deleteCareStaff(staff: CareStaffEntity) {
+        viewModelScope.launch {
+            dao.deleteCareStaff(staff)
+            post("Capster ${staff.name} dihapus")
+        }
+    }
+
     fun addCareBooking(
         customerName: String,
         customerPhone: String,
@@ -332,11 +383,32 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         }
     }
 
+    fun deleteCareBooking(booking: CareBookingEntity) {
+        viewModelScope.launch {
+            dao.deleteCareBooking(booking)
+            post("Booking ${booking.customerName} dihapus")
+        }
+    }
+
     // ===== CELL ACTIONS =====
     fun adjustWalletBalance(wallet: CellWalletEntity, delta: Long) {
         viewModelScope.launch {
             dao.upsertCellWallet(wallet.copy(balance = (wallet.balance + delta).coerceAtLeast(0L)))
             post("Saldo ${wallet.name} diperbarui")
+        }
+    }
+
+    fun transferWallet(from: CellWalletEntity, to: CellWalletEntity, amount: Long) {
+        viewModelScope.launch {
+            dao.transferWalletBalance(from.id, to.id, amount)
+            post("Transfer ${from.name} → ${to.name} berhasil")
+        }
+    }
+
+    fun deleteCellTx(tx: CellTransactionEntity) {
+        viewModelScope.launch {
+            dao.deleteCellTransaction(tx)
+            post("Riwayat transaksi loket dihapus")
         }
     }
 
@@ -365,17 +437,16 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
                 adminFee = adminFee.coerceAtLeast(0L),
                 customerName = member?.name ?: customerName.ifBlank { "Pelanggan Umum" },
                 isDebt = isDebt,
-                pointsEarned = if (member != null) pts else 0
+                pointsEarned = if (member != null || isDebt) pts else 0
             )
-            dao.recordCellTransactionAtomic(tx, member?.id)
-            post("Transaksi $provider tercatat (+$pts poin)")
+            dao.recordCellTransactionAtomic(tx, member?.id, if (member == null && isDebt) customerName else null)
+            post("Transaksi $provider tercatat${if (isDebt) " (piutang)" else ""}")
         }
     }
 
-    fun settleMemberDebt(member: CellMemberEntity, amount: Long) {
+    fun settleMemberDebt(member: CellMemberEntity, amount: Long, receiverWalletId: Long? = null) {
         viewModelScope.launch {
-            val next = (member.debtBalance - amount).coerceAtLeast(0L)
-            dao.upsertCellMember(member.copy(debtBalance = next))
+            dao.settleMemberDebtAtomic(member.id, amount, receiverWalletId)
             post("Pembayaran piutang ${member.name} dicatat")
         }
     }
@@ -384,6 +455,13 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         viewModelScope.launch {
             dao.upsertCellMember(CellMemberEntity(name = name.trim(), phone = phone.trim()))
             post("Member $name ditambahkan")
+        }
+    }
+
+    fun deleteCellMember(member: CellMemberEntity) {
+        viewModelScope.launch {
+            dao.deleteCellMember(member)
+            post("Member ${member.name} dihapus")
         }
     }
 
@@ -407,6 +485,35 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
         viewModelScope.launch {
             dao.upsertCraftMaterial(mat.copy(stockQty = mat.stockQty + addQty))
             post("Stok ${mat.name} +${addQty.toInt()} ${mat.unit}")
+        }
+    }
+
+    fun updateCraftMaterial(mat: CraftMaterialEntity) {
+        viewModelScope.launch {
+            dao.upsertCraftMaterial(mat)
+            post("Bahan ${mat.name} diperbarui")
+        }
+    }
+
+    fun deleteCraftMaterial(mat: CraftMaterialEntity) {
+        viewModelScope.launch {
+            dao.deleteCraftMaterial(mat)
+            post("Bahan ${mat.name} dihapus")
+        }
+    }
+
+    fun saveCraftRecipe(recipe: CraftRecipeEntity, ingredients: List<CraftRecipeIngredientEntity>) {
+        viewModelScope.launch {
+            dao.saveCraftRecipeWithIngredients(recipe, ingredients)
+            post("Resep HPP \"${recipe.productName}\" tersimpan")
+        }
+    }
+
+    fun deleteCraftRecipe(recipe: CraftRecipeEntity) {
+        viewModelScope.launch {
+            dao.deleteIngredientsForRecipe(recipe.id)
+            dao.deleteCraftRecipe(recipe)
+            post("Resep \"${recipe.productName}\" dihapus")
         }
     }
 
@@ -439,6 +546,13 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
             }
             dao.upsertCraftOrder(order.copy(status = next))
             post("${order.orderNo}: ${when (next) { "READY" -> "Siap Kirim"; "DELIVERED" -> "Selesai"; else -> next }}")
+        }
+    }
+
+    fun deleteCraftOrder(order: CraftOrderEntity) {
+        viewModelScope.launch {
+            dao.deleteCraftOrder(order)
+            post("${order.orderNo} dihapus")
         }
     }
 
@@ -497,6 +611,27 @@ class EcosystemViewModel(private val dao: EcosystemDao) : ViewModel() {
             dao.returnRentalAtomic(booking, lateFee)
             val refund = (booking.depositAmount - lateFee).coerceAtLeast(0L)
             post("${booking.unitName} kembali! Denda: Rp $lateFee • Kembali deposit: Rp $refund")
+        }
+    }
+
+    fun updateRentUnit(unit: RentUnitEntity) {
+        viewModelScope.launch {
+            dao.upsertRentUnit(unit)
+            post("Unit ${unit.name} diperbarui")
+        }
+    }
+
+    fun deleteRentUnit(unit: RentUnitEntity) {
+        viewModelScope.launch {
+            dao.deleteRentUnit(unit)
+            post("Unit ${unit.name} dihapus")
+        }
+    }
+
+    fun deleteRentBooking(booking: RentBookingEntity) {
+        viewModelScope.launch {
+            dao.deleteRentBooking(booking)
+            post("Jadwal sewa ${booking.unitName} dihapus")
         }
     }
 }

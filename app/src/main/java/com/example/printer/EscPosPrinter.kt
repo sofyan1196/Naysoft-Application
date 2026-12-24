@@ -590,6 +590,18 @@ object EscPosPrinter {
         return out.toByteArray()
     }
 
+    fun encodePlainTextReceiptBytes(receiptText: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(CMD_INIT)
+        out.write(CMD_ALIGN_LEFT)
+        val clean = sanitizeAscii(receiptText)
+        out.write(clean.toByteArray(Charsets.ISO_8859_1))
+        if (!clean.endsWith("\n")) out.write("\n".toByteArray(Charsets.ISO_8859_1))
+        out.write(CMD_FEED_3)
+        out.write(CMD_CUT)
+        return out.toByteArray()
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun sendBytes(
         context: Context,

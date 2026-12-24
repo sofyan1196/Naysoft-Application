@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalLaundryService
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.TableBar
 import androidx.compose.material.icons.filled.TrendingUp
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +126,8 @@ fun EcoModuleDashboardScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
         // Unified Bright Emerald-Teal POS Header
@@ -133,7 +139,8 @@ fun EcoModuleDashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 36.dp),
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 36.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
@@ -248,6 +255,23 @@ fun EcoModuleDashboardScreen(
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
+                }
+                Spacer(Modifier.height(2.dp))
+                Button(
+                    onClick = { onOpenMenu(EcoSubScreen.CASHIER) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(vertical = 13.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("eco_quick_cashier_${moduleCode.lowercase()}")
+                ) {
+                    Icon(Icons.Filled.PointOfSale, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Buka Kasir & Buat Nota", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -671,18 +695,28 @@ fun buildStandardAttentions(
     laundryReadyCount: Int,
     fnbKitchenQueueCount: Int,
     careActiveBookingCount: Int,
+    bengkelActiveWoCount: Int = 0,
+    cellActiveRepairCount: Int = 0,
+    rentActiveCount: Int = 0,
+    onOpenStockLow: () -> Unit = {},
+    onOpenProductsFiltered: (String) -> Unit = {},
+    onOpenMaterialsLow: () -> Unit = {},
     onNav: (EcoSubScreen) -> Unit
 ): List<EcoAttentionItem> {
     val fourth = when (moduleCode) {
         "LAUNDRY" -> EcoAttentionItem("Siap Ambil", laundryReadyCount, "cucian", Icons.Filled.LocalLaundryService, Color(0xFF059669)) { onNav(EcoSubScreen.LAUNDRY_ORDERS) }
-        "FNB" -> EcoAttentionItem("Antrean Dapur", fnbKitchenQueueCount, "pesanan", Icons.Filled.TableBar, Color(0xFFEA580C)) { onNav(EcoSubScreen.FNB_RESERVATION) }
+        "FNB" -> EcoAttentionItem("Bahan Menipis", lowMaterialCount, "bahan", Icons.Filled.Inventory2, Color(0xFFD97706)) { onOpenMaterialsLow() }
         "CARE" -> EcoAttentionItem("Antrean Booking", careActiveBookingCount, "tamu", Icons.Filled.CalendarToday, Color(0xFF0284C7)) { onNav(EcoSubScreen.CARE_BOOKING) }
-        else -> EcoAttentionItem("Stok Bahan Menipis", lowMaterialCount, "bahan", Icons.Filled.Inventory2, Color(0xFFD97706)) { onNav(if (moduleCode == "CRAFT" || moduleCode == "FNB") EcoSubScreen.FNB_MATERIALS else EcoSubScreen.STOCK) }
+        "CRAFT" -> EcoAttentionItem("Stok Bahan Menipis", lowMaterialCount, "bahan", Icons.Filled.Inventory2, Color(0xFFD97706)) { onOpenMaterialsLow() }
+        "CELL" -> EcoAttentionItem("Servis HP Aktif", cellActiveRepairCount, "unit", Icons.Filled.Build, Color(0xFF0284C7)) { onNav(EcoSubScreen.CELL_SERVICE) }
+        "BENGKEL" -> EcoAttentionItem("WO Aktif", bengkelActiveWoCount, "servis", Icons.Filled.Build, Color(0xFF2563EB)) { onNav(EcoSubScreen.BENGKEL_WO) }
+        "RENT" -> EcoAttentionItem("Unit Disewa", rentActiveCount, "unit", Icons.Filled.Inventory2, Color(0xFF0D9488)) { onNav(EcoSubScreen.RENT_UNITS) }
+        else -> EcoAttentionItem("Stok Menipis", lowStockCount, "produk", Icons.Filled.Inventory2, Color(0xFFD97706)) { onOpenStockLow() }
     }
     return listOf(
-        EcoAttentionItem("Stok Menipis", lowStockCount, "produk", Icons.Filled.WarningAmber, Color(0xFFD97706)) { onNav(EcoSubScreen.STOCK) },
-        EcoAttentionItem("Jual Rugi", lossCount, "produk", Icons.AutoMirrored.Filled.TrendingDown, Color(0xFFDC2626)) { onNav(EcoSubScreen.PRODUCTS) },
-        EcoAttentionItem("Mendekati Expired", nearExpiryCount, "batch", Icons.Filled.EventBusy, Color(0xFFE11D48)) { onNav(EcoSubScreen.PRODUCTS) },
+        EcoAttentionItem("Stok Menipis", lowStockCount, "produk", Icons.Filled.WarningAmber, Color(0xFFD97706)) { onOpenStockLow() },
+        EcoAttentionItem("Jual Rugi", lossCount, "produk", Icons.AutoMirrored.Filled.TrendingDown, Color(0xFFDC2626)) { onOpenProductsFiltered("Jual Rugi") },
+        EcoAttentionItem("Mendekati Expired", nearExpiryCount, "batch", Icons.Filled.EventBusy, Color(0xFFE11D48)) { onOpenProductsFiltered("Expired") },
         fourth
     )
 }

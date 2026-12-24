@@ -48,6 +48,7 @@ enum class EcoSubScreen {
     HISTORY,
     REPORTS,
     EMPLOYEES,
+    CLOUD,
     SETTINGS,
     // Vertical specialized screens
     FNB_RESERVATION,     // Meja & Dapur KDS
@@ -114,7 +115,7 @@ object EcosystemMenuSpecs {
                 EcoMenuItemSpec("Pengeluaran", Icons.Filled.AccountBalanceWallet, Red, EcoSubScreen.EXPENSES),
                 EcoMenuItemSpec("Riwayat", Icons.Filled.History, Cyan, EcoSubScreen.HISTORY),
                 EcoMenuItemSpec("Laporan", Icons.AutoMirrored.Filled.ReceiptLong, Purple, EcoSubScreen.REPORTS),
-                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.SETTINGS),
+                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.CLOUD),
                 EcoMenuItemSpec("Pengaturan", Icons.Filled.Settings, Slate, EcoSubScreen.SETTINGS)
             )
             // 10 menus matching Laundry screenshot
@@ -181,7 +182,7 @@ object EcosystemMenuSpecs {
                 EcoMenuItemSpec("Multi Kas", Icons.Filled.AccountBalance, DarkGreen, EcoSubScreen.CELL_MULTIKAS),
                 EcoMenuItemSpec("Riwayat", Icons.Filled.History, Cyan, EcoSubScreen.HISTORY),
                 EcoMenuItemSpec("Laporan", Icons.AutoMirrored.Filled.ReceiptLong, Purple, EcoSubScreen.REPORTS),
-                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.SETTINGS),
+                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.CLOUD),
                 EcoMenuItemSpec("Pengaturan", Icons.Filled.Settings, Slate, EcoSubScreen.SETTINGS)
             )
             // 14 menus matching Craft screenshot
@@ -218,7 +219,7 @@ object EcosystemMenuSpecs {
                 EcoMenuItemSpec("Pengeluaran", Icons.Filled.AccountBalanceWallet, Red, EcoSubScreen.EXPENSES),
                 EcoMenuItemSpec("Riwayat", Icons.Filled.History, Cyan, EcoSubScreen.HISTORY),
                 EcoMenuItemSpec("Laporan", Icons.AutoMirrored.Filled.ReceiptLong, Purple, EcoSubScreen.REPORTS),
-                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.SETTINGS),
+                EcoMenuItemSpec("Cloud & HP", Icons.Filled.CloudSync, Blue, EcoSubScreen.CLOUD),
                 EcoMenuItemSpec("Pengaturan", Icons.Filled.Settings, Slate, EcoSubScreen.SETTINGS)
             )
         }

@@ -10,22 +10,28 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -58,15 +64,19 @@ fun RentScreen(
     bookings: List<RentBookingEntity>,
     calculateLateFee: (RentBookingEntity, Long) -> Pair<Int, Long>,
     onAddUnit: (String, String, String, Long, Long, Long) -> Unit,
+    onUpdateUnit: (RentUnitEntity) -> Unit = {},
+    onDeleteUnit: (RentUnitEntity) -> Unit = {},
     onStartRental: (RentUnitEntity, String, String, String, Int, Long) -> Unit,
     onReturnRental: (RentBookingEntity, Long) -> Unit,
+    onDeleteBooking: (RentBookingEntity) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     var tab by remember { mutableIntStateOf(0) }
     var categoryFilter by remember { mutableStateOf("Semua") }
     var rentUnitDialog by remember { mutableStateOf<RentUnitEntity?>(null) }
-    var showAddUnit by remember { mutableStateOf(false) }
+    var editingUnit by remember { mutableStateOf<RentUnitEntity?>(null) }
+    var showUnitForm by remember { mutableStateOf(false) }
 
     val categories = listOf("Semua", "Motor", "Kamera", "Camping", "PS", "Karaoke")
     val availableCount = units.count { it.status == "AVAILABLE" }
@@ -82,7 +92,7 @@ fun RentScreen(
         floatingActionButton = {
             if (tab == 0) {
                 FloatingActionButton(
-                    onClick = { showAddUnit = true },
+                    onClick = { editingUnit = null; showUnitForm = true },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     shape = CircleShape,
@@ -93,9 +103,9 @@ fun RentScreen(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing
+        contentWindowInsets = WindowInsets.navigationBars
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             EcosystemModuleHeader(
                 title = "Naysoft Rent",
                 subtitle = "Jadwal unit, deposit & denda telat otomatis",
@@ -134,26 +144,38 @@ fun RentScreen(
                     items(filteredUnits, key = { it.id }) { u ->
                         val isAvail = u.status == "AVAILABLE"
                         ModernElevatedCard(shape = RoundedCornerShape(20.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(u.code, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                                        EcoStatusChip(if (isAvail) "Tersedia" else "Disewa", if (isAvail) MaterialTheme.colorScheme.tertiary else Color(0xFFEA580C))
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(u.code, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                            EcoStatusChip(if (isAvail) "Tersedia" else "Disewa", if (isAvail) MaterialTheme.colorScheme.tertiary else Color(0xFFEA580C))
+                                        }
+                                        Text(u.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text("${u.category} • ${formatRupiah(u.dailyRate)}/hari", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                        Text("Deposit ${formatRupiah(u.defaultDeposit)} • Denda ${formatRupiah(u.lateFeePerDay)}/hr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Text(u.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("${u.category} • ${formatRupiah(u.dailyRate)}/hari", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                                    Text("Deposit ${formatRupiah(u.defaultDeposit)} • Denda ${formatRupiah(u.lateFeePerDay)}/hr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { editingUnit = u; showUnitForm = true }) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "Edit unit", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        }
+                                        if (isAvail) {
+                                            IconButton(onClick = { onDeleteUnit(u) }) {
+                                                Icon(Icons.Filled.Delete, contentDescription = "Hapus unit", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        Button(
+                                            onClick = { rentUnitDialog = u },
+                                            enabled = isAvail,
+                                            shape = CircleShape,
+                                            modifier = Modifier.height(48.dp)
+                                        ) { Text("Sewakan") }
+                                    }
                                 }
-                                Button(
-                                    onClick = { rentUnitDialog = u },
-                                    enabled = isAvail,
-                                    shape = CircleShape,
-                                    modifier = Modifier.height(48.dp)
-                                ) { Text("Sewakan") }
                             }
                         }
                     }
@@ -217,12 +239,17 @@ fun RentScreen(
                                                 )
                                             }
                                         }
-                                        if (isActive) {
-                                            Button(
-                                                onClick = { onReturnRental(b, lateFee) },
-                                                shape = CircleShape,
-                                                modifier = Modifier.height(48.dp)
-                                            ) { Text("Kembalikan") }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = { onDeleteBooking(b) }) {
+                                                Icon(Icons.Filled.Delete, contentDescription = "Hapus jadwal", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            }
+                                            if (isActive) {
+                                                Button(
+                                                    onClick = { onReturnRental(b, lateFee) },
+                                                    shape = CircleShape,
+                                                    modifier = Modifier.height(48.dp)
+                                                ) { Text("Kembalikan") }
+                                            }
                                         }
                                     }
                                 }
@@ -245,9 +272,9 @@ fun RentScreen(
             onDismissRequest = { rentUnitDialog = null },
             title = { Text("Sewa ${u.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = renter, onValueChange = { renter = it }, label = { Text("Nama Penyewa *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("No. WA") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(value = days, onValueChange = { days = it.filter(Char::isDigit) }, label = { Text("Lama (hari)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = idCard, onValueChange = { idCard = it }, label = { Text("Jaminan") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -268,18 +295,19 @@ fun RentScreen(
         )
     }
 
-    if (showAddUnit) {
-        var code by remember { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
-        var cat by remember { mutableStateOf("Motor") }
-        var rate by remember { mutableStateOf("100000") }
-        var late by remember { mutableStateOf("50000") }
-        var dep by remember { mutableStateOf("150000") }
+    if (showUnitForm) {
+        val init = editingUnit
+        var code by remember(init) { mutableStateOf(init?.code ?: "") }
+        var name by remember(init) { mutableStateOf(init?.name ?: "") }
+        var cat by remember(init) { mutableStateOf(init?.category ?: "Motor") }
+        var rate by remember(init) { mutableStateOf((init?.dailyRate ?: 100000L).toString()) }
+        var late by remember(init) { mutableStateOf((init?.lateFeePerDay ?: 50000L).toString()) }
+        var dep by remember(init) { mutableStateOf((init?.defaultDeposit ?: 150000L).toString()) }
         AlertDialog(
-            onDismissRequest = { showAddUnit = false },
-            title = { Text("Tambah Unit Rental") },
+            onDismissRequest = { showUnitForm = false },
+            title = { Text(if (init == null) "Tambah Unit Rental" else "Edit Unit ${init.code}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Kode *") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = cat, onValueChange = { cat = it }, label = { Text("Kategori") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -295,12 +323,19 @@ fun RentScreen(
             confirmButton = {
                 Button(onClick = {
                     if (code.isNotBlank() && name.isNotBlank()) {
-                        onAddUnit(code, name, cat, rate.toLongOrNull() ?: 0L, late.toLongOrNull() ?: 0L, dep.toLongOrNull() ?: 0L)
-                        showAddUnit = false
+                        val r = rate.toLongOrNull() ?: 0L
+                        val l = late.toLongOrNull() ?: 0L
+                        val d = dep.toLongOrNull() ?: 0L
+                        if (init == null) {
+                            onAddUnit(code, name, cat, r, l, d)
+                        } else {
+                            onUpdateUnit(init.copy(code = code.trim().uppercase(), name = name.trim(), category = cat.ifBlank { "Motor" }.trim(), dailyRate = r, lateFeePerDay = l, defaultDeposit = d))
+                        }
+                        showUnitForm = false
                     }
                 }, shape = CircleShape) { Text("Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAddUnit = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { showUnitForm = false }) { Text("Batal") } }
         )
     }
 }

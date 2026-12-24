@@ -9,7 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,16 +17,19 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Restaurant
@@ -41,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +74,8 @@ fun FnbScreen(
     tables: List<DiningTableEntity>,
     kitchenOrders: List<KitchenOrderEntity>,
     onUpdateTable: (DiningTableEntity, TableStatus, String, Long) -> Unit,
+    onAddTable: (String, Int, String) -> Unit = { _, _, _ -> },
+    onDeleteTable: (DiningTableEntity) -> Unit = {},
     onAddKitchenOrder: (String, String, String, Long) -> Unit,
     onAdvanceKitchenOrder: (KitchenOrderEntity) -> Unit,
     onDeleteKitchenOrder: (KitchenOrderEntity) -> Unit,
@@ -82,6 +85,7 @@ fun FnbScreen(
     var tab by remember { mutableIntStateOf(0) }
     var selectedTable by remember { mutableStateOf<DiningTableEntity?>(null) }
     var showAddOrder by remember { mutableStateOf(false) }
+    var showAddTable by remember { mutableStateOf(false) }
 
     val occupiedCount = tables.count { it.status != TableStatus.EMPTY.name }
     val activeKdsCount = kitchenOrders.count { it.status != KitchenStatus.SERVED.name }
@@ -90,19 +94,19 @@ fun FnbScreen(
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showAddOrder = true },
+                onClick = { if (tab == 0) showAddTable = true else showAddOrder = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White,
                 shape = CircleShape,
                 modifier = Modifier.testTag("fnb_add_order_fab")
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Tambah pesanan dapur")
+                Icon(Icons.Filled.Add, contentDescription = if (tab == 0) "Tambah meja" else "Tambah pesanan dapur")
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing
+        contentWindowInsets = WindowInsets.navigationBars
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             EcosystemModuleHeader(
                 title = "Naysoft F&B",
                 subtitle = "Manajemen meja & pesanan dapur (KDS)",
@@ -256,27 +260,75 @@ fun FnbScreen(
 
     selectedTable?.let { tbl ->
         var guest by remember(tbl.id) { mutableStateOf(tbl.guestName) }
+        var reserveInfo by remember(tbl.id) { mutableStateOf("") }
         var amount by remember(tbl.id) { mutableStateOf(if (tbl.activeAmount > 0) tbl.activeAmount.toString() else "") }
         AlertDialog(
             onDismissRequest = { selectedTable = null },
             title = { Text("Kelola ${tbl.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(value = guest, onValueChange = { guest = it }, label = { Text("Nama Tamu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = reserveInfo, onValueChange = { reserveInfo = it }, label = { Text("Jam Reservasi / No. HP (opsional)") }, placeholder = { Text("Misal: 19:00 • 0812xxx") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = amount, onValueChange = { amount = it.filter(Char::isDigit) }, label = { Text("Total Bill (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val mergedGuest = if (reserveInfo.isBlank()) guest.trim() else "${guest.ifBlank { "Tamu" }.trim()} ($reserveInfo)"
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { onUpdateTable(tbl, TableStatus.EMPTY, "", 0); selectedTable = null }, modifier = Modifier.weight(1f)) { Text("Kosongkan", maxLines = 1) }
-                        Button(onClick = { onUpdateTable(tbl, TableStatus.OCCUPIED, guest, amount.toLongOrNull() ?: 0); selectedTable = null }, modifier = Modifier.weight(1f)) { Text("Terisi", maxLines = 1) }
+                        Button(onClick = { onUpdateTable(tbl, TableStatus.OCCUPIED, mergedGuest, amount.toLongOrNull() ?: 0); selectedTable = null }, modifier = Modifier.weight(1f)) { Text("Terisi", maxLines = 1) }
                     }
                     OutlinedButton(
-                        onClick = { onUpdateTable(tbl, TableStatus.BILL_REQUESTED, guest, amount.toLongOrNull() ?: 0); selectedTable = null },
+                        onClick = { onUpdateTable(tbl, TableStatus.BILL_REQUESTED, mergedGuest, amount.toLongOrNull() ?: 0); selectedTable = null },
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Tandai Minta Bill", color = MaterialTheme.colorScheme.error) }
+                    OutlinedButton(
+                        onClick = { onDeleteTable(tbl); selectedTable = null },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Hapus Meja", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { selectedTable = null }) { Text("Tutup") } }
+        )
+    }
+
+    if (showAddTable) {
+        var name by remember { mutableStateOf("Meja ${tables.size + 1}") }
+        var area by remember { mutableStateOf("Indoor") }
+        var cap by remember { mutableStateOf("4") }
+        AlertDialog(
+            onDismissRequest = { showAddTable = false },
+            title = { Text("Tambah Meja Baru") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Meja") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = area, onValueChange = { area = it }, label = { Text("Area") }, singleLine = true, modifier = Modifier.weight(1.3f))
+                        OutlinedTextField(value = cap, onValueChange = { cap = it.filter(Char::isDigit) }, label = { Text("Kursi") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            onAddTable(name.trim(), cap.toIntOrNull() ?: 4, area.ifBlank { "Indoor" })
+                            showAddTable = false
+                        }
+                    },
+                    shape = CircleShape
+                ) { Text("Tambah") }
+            },
+            dismissButton = { TextButton(onClick = { showAddTable = false }) { Text("Batal") } }
         )
     }
 
@@ -289,7 +341,10 @@ fun FnbScreen(
             onDismissRequest = { showAddOrder = false },
             title = { Text("Pesanan Dapur Baru") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(value = tableName, onValueChange = { tableName = it }, label = { Text("Meja / Takeaway") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = itemsText, onValueChange = { itemsText = it }, label = { Text("Daftar Menu") }, placeholder = { Text("Misal: 2x Nasi Goreng, 2x Es Teh") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Catatan Koki (opsional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
