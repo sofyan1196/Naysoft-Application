@@ -1,0 +1,6 @@
+{
+  "name": "Naysoft Ecosystem",
+  "description": "Naysoft Digital Business Ecosystem: satu aplikasi terpadu berisi 8 modul usaha — Kasir (Retail & Grosir), F&B (Meja & Dapur), Bengkel (Work Order & Plat), Laundry (Tracking Kiloan/Satuan), Care (Salon & Komisi), Cell (PPOB, BRILink & Loyalty), Craft (HPP & Potong Bahan Otomatis), dan Rent (Jadwal Unit, Deposit & Denda Telat).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

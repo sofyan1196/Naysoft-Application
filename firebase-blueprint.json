@@ -1,0 +1,49 @@
+{
+  "entities": {
+    "LicenseRecord": {
+      "title": "LicenseRecord",
+      "description": "Device-bound license record for Naysoft Kasir anti-resale protection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the licensed buyer." },
+        "email": { "type": "string", "description": "Verified Google account email." },
+        "displayName": { "type": "string", "description": "Owner display name." },
+        "storeName": { "type": "string", "description": "Registered UMKM store name." },
+        "boundDeviceId": { "type": "string", "description": "Hashed hardware Android ID bound to this license." },
+        "deviceName": { "type": "string", "description": "Human-readable phone/tablet model name." },
+        "licenseKey": { "type": "string", "description": "Optional seller-issued activation code." },
+        "status": {
+          "type": "string",
+          "enum": ["trial", "pending", "active", "revoked"],
+          "description": "License activation state controlled by Naysoft admin."
+        },
+        "plan": { "type": "string", "description": "License package name (e.g. UMKM_500K_BUNDLE)." },
+        "adminNote": { "type": "string", "description": "Optional admin note or revocation reason." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "lastVerifiedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "email", "storeName", "boundDeviceId", "status", "plan", "createdAt", "updatedAt", "lastVerifiedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Marker document granting Naysoft seller admin privileges.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/licenses/{userId}": {
+      "schema": { "$ref": "#/entities/LicenseRecord" },
+      "description": "Per-user device-bound license document. Owners can read/request activation for their own UID; admins can activate, revoke, or unbind devices."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role documents checked by security rules."
+    }
+  }
+}

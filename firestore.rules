@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'juwitadinohand@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidLicense(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 100 &&
+             data.boundDeviceId is string && data.boundDeviceId.size() >= 8 && data.boundDeviceId.size() <= 128 &&
+             data.boundDeviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.status in ['trial', 'pending', 'active', 'revoked'] &&
+             data.plan is string && data.plan.size() >= 1 && data.plan.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             data.lastVerifiedAt is timestamp && data.lastVerifiedAt <= request.time &&
+             isValidOptionalString(data, 'displayName', 120) &&
+             isValidOptionalString(data, 'deviceName', 100) &&
+             isValidOptionalString(data, 'licenseKey', 64) &&
+             isValidOptionalString(data, 'adminNote', 300);
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /licenses/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLicense(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'email', 'storeName', 'boundDeviceId', 'status', 'plan', 'createdAt', 'updatedAt', 'lastVerifiedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'storeName', 'boundDeviceId', 'deviceName', 'licenseKey', 'status', 'plan', 'adminNote', 'createdAt', 'updatedAt', 'lastVerifiedAt']) &&
+                       (
+                         (request.auth.uid == userId &&
+                          incoming().userId == request.auth.uid &&
+                          incoming().status in ['trial', 'pending'] &&
+                          !('adminNote' in incoming())) ||
+                         isAdmin()
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLicense(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().email == existing().email &&
+                       (
+                         // Tier 1: Naysoft admin can activate, revoke, add note, or reset bound device
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'boundDeviceId', 'deviceName', 'licenseKey', 'plan', 'adminNote', 'storeName', 'updatedAt', 'lastVerifiedAt'])) ||
+                         // Tier 2: Owner profile/heartbeat update (cannot change status, cannot undo revoked, cannot swap device)
+                         (request.auth.uid == userId &&
+                          existing().status != 'revoked' &&
+                          incoming().boundDeviceId == existing().boundDeviceId &&
+                          incoming().status == existing().status &&
+                          incoming().plan == existing().plan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'displayName', 'deviceName', 'licenseKey', 'lastVerifiedAt', 'updatedAt'])) ||
+                         // Tier 3: Owner submits activation request (trial -> pending only)
+                         (request.auth.uid == userId &&
+                          existing().status == 'trial' &&
+                          incoming().status == 'pending' &&
+                          incoming().boundDeviceId == existing().boundDeviceId &&
+                          incoming().plan == existing().plan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'licenseKey', 'status', 'lastVerifiedAt', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+  }
+}

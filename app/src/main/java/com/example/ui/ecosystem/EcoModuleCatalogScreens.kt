@@ -1,0 +1,510 @@
+package com.example.ui.ecosystem
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Paid
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.ecosystem.EcoCategoryEntity
+import com.example.data.ecosystem.EcoPriceNoteEntity
+import com.example.data.ecosystem.EcoProductEntity
+import com.example.ui.pos.ModernElevatedCard
+import com.example.ui.theme.JetBrainsMono
+import com.example.util.formatRupiah
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun EcoProductsScreen(
+    moduleCode: String,
+    products: List<EcoProductEntity>,
+    categories: List<EcoCategoryEntity>,
+    onSave: (EcoProductEntity, String) -> Unit,
+    onDelete: (Long) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    var filter by remember { mutableStateOf("Semua") }
+    var editing by remember { mutableStateOf<EcoProductEntity?>(null) }
+    var showForm by remember { mutableStateOf(false) }
+
+    val lowCount = products.count { it.isLowStock }
+    val lossCount = products.count { it.isLoss }
+    val expCount = products.count { it.isNearExpiry() }
+
+    val filtered = remember(products, filter) {
+        when (filter) {
+            "Stok Menipis" -> products.filter { it.isLowStock }
+            "Jual Rugi" -> products.filter { it.isLoss }
+            "Expired" -> products.filter { it.isNearExpiry() }
+            else -> products
+        }
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { editing = null; showForm = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape
+            ) { Icon(Icons.Filled.Add, contentDescription = "Tambah Produk") }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            EcosystemModuleHeader(
+                title = "Produk ${EcosystemMenuSpecs.moduleLabel(moduleCode).removePrefix("Naysoft ")}",
+                subtitle = "Katalog mandiri khusus modul ini",
+                icon = Icons.Filled.Storefront,
+                onBack = onBack,
+                stat1Label = "Total",
+                stat1Value = "${products.size}",
+                stat2Label = "Menipis",
+                stat2Value = "$lowCount",
+                stat3Label = "Jual Rugi",
+                stat3Value = "$lossCount"
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(listOf("Semua", "Stok Menipis", "Jual Rugi", "Expired")) { f ->
+                    val count = when (f) {
+                        "Stok Menipis" -> lowCount
+                        "Jual Rugi" -> lossCount
+                        "Expired" -> expCount
+                        else -> products.size
+                    }
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text("$f ($count)") }
+                    )
+                }
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filtered, key = { it.id }) { p ->
+                    ModernElevatedCard(shape = RoundedCornerShape(18.dp), elevation = 2.dp) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("${p.categoryName} • ${p.sku.ifBlank { "Tanpa SKU" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row {
+                                    IconButton(onClick = { editing = p; showForm = true }) {
+                                        Icon(Icons.Filled.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(onClick = { onDelete(p.id) }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (p.isLoss) EcoStatusChip("Jual Rugi", Color(0xFFDC2626))
+                                if (p.isLowStock) EcoStatusChip("Stok Menipis", Color(0xFFD97706))
+                                if (p.isNearExpiry()) EcoStatusChip("Dekat Expired", Color(0xFFE11D48))
+                                if (!p.trackStock) EcoStatusChip("Tanpa Stok / Jasa", Color(0xFF0284C7))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Modal", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatRupiah(p.costPrice), fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Jual", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatRupiah(p.sellPrice), fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Stok", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (p.trackStock) "${formatStockNumber(p.stockQty)} ${p.unit}" else "∞",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showForm) {
+        val init = editing
+        var name by remember { mutableStateOf(init?.name ?: "") }
+        var sku by remember { mutableStateOf(init?.sku ?: "") }
+        var cat by remember { mutableStateOf(init?.categoryName ?: categories.firstOrNull()?.name ?: "Umum") }
+        var cost by remember { mutableStateOf((init?.costPrice ?: 0L).toString()) }
+        var sell by remember { mutableStateOf((init?.sellPrice ?: 0L).toString()) }
+        var stock by remember { mutableStateOf(formatStockNumber(init?.stockQty ?: 10.0)) }
+        var minStock by remember { mutableStateOf(formatStockNumber(init?.minStock ?: 5.0)) }
+        var unit by remember { mutableStateOf(init?.unit ?: "pcs") }
+        var trackStock by remember { mutableStateOf(init?.trackStock ?: true) }
+        var priceNote by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showForm = false },
+            title = { Text(if (init == null) "Tambah Produk" else "Edit Produk") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Produk / Jasa") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = sku, onValueChange = { sku = it }, label = { Text("SKU") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("Satuan") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = cat, onValueChange = { cat = it }, label = { Text("Kategori") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = cost, onValueChange = { cost = it.filter(Char::isDigit) }, label = { Text("Modal (Rp)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = sell, onValueChange = { sell = it.filter(Char::isDigit) }, label = { Text("Jual (Rp)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = trackStock, onCheckedChange = { trackStock = it })
+                        Text("Lacak stok barang", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (trackStock) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = stock, onValueChange = { stock = it }, label = { Text("Stok") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = minStock, onValueChange = { minStock = it }, label = { Text("Stok Min.") }, singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    OutlinedTextField(value = priceNote, onValueChange = { priceNote = it }, label = { Text("Catatan harga (opsional)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (name.isNotBlank()) {
+                        onSave(
+                            EcoProductEntity(
+                                id = init?.id ?: 0L,
+                                moduleCode = moduleCode,
+                                name = name.trim(),
+                                sku = sku.trim(),
+                                categoryName = cat.ifBlank { "Umum" },
+                                costPrice = cost.toLongOrNull() ?: 0L,
+                                sellPrice = sell.toLongOrNull() ?: 0L,
+                                stockQty = stock.toDoubleOrNull() ?: 0.0,
+                                minStock = minStock.toDoubleOrNull() ?: 5.0,
+                                unit = unit.ifBlank { "pcs" },
+                                trackStock = trackStock,
+                                expiryDateMillis = init?.expiryDateMillis
+                            ),
+                            priceNote
+                        )
+                        showForm = false
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { showForm = false }) { Text("Batal") } }
+        )
+    }
+}
+
+@Composable
+fun EcoCategoriesScreen(
+    moduleCode: String,
+    categories: List<EcoCategoryEntity>,
+    onAdd: (String) -> Unit,
+    onDelete: (Long) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    var showAdd by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { name = ""; showAdd = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape
+            ) { Icon(Icons.Filled.Add, contentDescription = "Tambah Kategori") }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            EcosystemModuleHeader(
+                title = "Kategori",
+                subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),
+                icon = Icons.Filled.Category,
+                onBack = onBack,
+                stat1Label = "Total Kategori",
+                stat1Value = "${categories.size}",
+                stat2Label = "Modul",
+                stat2Value = moduleCode,
+                stat3Label = "Isolasi",
+                stat3Value = "Mandiri"
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(categories, key = { it.id }) { c ->
+                    ModernElevatedCard(shape = RoundedCornerShape(16.dp), elevation = 2.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(c.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { onDelete(c.id) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Tambah Kategori") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Kategori") }, singleLine = true) },
+            confirmButton = {
+                Button(onClick = {
+                    if (name.isNotBlank()) { onAdd(name); showAdd = false }
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+        )
+    }
+}
+
+@Composable
+fun EcoStockScreen(
+    moduleCode: String,
+    products: List<EcoProductEntity>,
+    onAdjust: (EcoProductEntity, Double) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    val tracked = remember(products) { products.filter { it.trackStock } }
+    val lowCount = tracked.count { it.isLowStock }
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        EcosystemModuleHeader(
+            title = "Kelola Stok",
+            subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),
+            icon = Icons.Filled.Inventory2,
+            onBack = onBack,
+            stat1Label = "Item Stok",
+            stat1Value = "${tracked.size}",
+            stat2Label = "Menipis",
+            stat2Value = "$lowCount",
+            stat3Label = "Aman",
+            stat3Value = "${tracked.size - lowCount}"
+        )
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(tracked, key = { it.id }) { p ->
+                ModernElevatedCard(shape = RoundedCornerShape(18.dp), elevation = 2.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Min: ${formatStockNumber(p.minStock)} ${p.unit}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (p.isLowStock) {
+                                Spacer(Modifier.height(4.dp))
+                                EcoStatusChip("Perlu Restok", Color(0xFFD97706))
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onAdjust(p, -1.0) }) {
+                                Icon(Icons.Filled.Remove, contentDescription = "Kurangi Stok")
+                            }
+                            Text(
+                                text = "${formatStockNumber(p.stockQty)}",
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            IconButton(onClick = { onAdjust(p, 1.0) }) {
+                                Icon(Icons.Filled.Add, contentDescription = "Tambah Stok", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EcoPriceNotesScreen(
+    moduleCode: String,
+    notes: List<EcoPriceNoteEntity>,
+    onAddNote: (productName: String, oldCost: Long, newCost: Long, oldSell: Long, newSell: Long, note: String) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    var showAdd by remember { mutableStateOf(false) }
+    val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID")) }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAdd = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = CircleShape
+            ) { Icon(Icons.Filled.Add, contentDescription = "Tambah Catatan Harga") }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            EcosystemModuleHeader(
+                title = "Catatan Harga",
+                subtitle = EcosystemMenuSpecs.moduleLabel(moduleCode),
+                icon = Icons.Filled.Paid,
+                onBack = onBack,
+                stat1Label = "Total Catatan",
+                stat1Value = "${notes.size}",
+                stat2Label = "Modul",
+                stat2Value = moduleCode,
+                stat3Label = "Status",
+                stat3Value = "Aktif"
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(notes, key = { it.id }) { n ->
+                    ModernElevatedCard(shape = RoundedCornerShape(16.dp), elevation = 2.dp) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(n.productName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text(fmt.format(Date(n.createdAt)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Modal: ${formatRupiah(n.oldCost)} → ${formatRupiah(n.newCost)}", fontFamily = JetBrainsMono, fontSize = 12.sp)
+                            Text("Jual: ${formatRupiah(n.oldSell)} → ${formatRupiah(n.newSell)}", fontFamily = JetBrainsMono, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            if (n.note.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(n.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var prod by remember { mutableStateOf("") }
+        var oldC by remember { mutableStateOf("0") }
+        var newC by remember { mutableStateOf("0") }
+        var oldS by remember { mutableStateOf("0") }
+        var newS by remember { mutableStateOf("0") }
+        var note by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Catatan Perubahan Harga") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = prod, onValueChange = { prod = it }, label = { Text("Nama Produk") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = oldC, onValueChange = { oldC = it.filter(Char::isDigit) }, label = { Text("Modal Lama") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = newC, onValueChange = { newC = it.filter(Char::isDigit) }, label = { Text("Modal Baru") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = oldS, onValueChange = { oldS = it.filter(Char::isDigit) }, label = { Text("Jual Lama") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = newS, onValueChange = { newS = it.filter(Char::isDigit) }, label = { Text("Jual Baru") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Alasan / Catatan") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (prod.isNotBlank()) {
+                        onAddNote(prod, oldC.toLongOrNull() ?: 0L, newC.toLongOrNull() ?: 0L, oldS.toLongOrNull() ?: 0L, newS.toLongOrNull() ?: 0L, note)
+                        showAdd = false
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+        )
+    }
+}
